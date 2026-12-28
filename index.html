@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Elden Ring Boss Compendium — 358 Bosses, 15 Maps &amp; a Tarnished Ledger</title>
+<meta name="description" content="An offline, fan-made Elden Ring boss checklist and atlas: all 358 bosses of the Lands Between and the Realm of Shadow with locations, tips, maps and a saved kill ledger.">
+<meta name="theme-color" content="#0d0b09">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230d0b09'/%3E%3Cg fill='none' stroke='%23d9b56b' stroke-width='3' stroke-linecap='round'%3E%3Ccircle cx='32' cy='32' r='19' stroke-dasharray='80 40' transform='rotate(-58 32 32)'/%3E%3Ccircle cx='32' cy='32' r='19' stroke-dasharray='80 40' transform='rotate(58 32 32)'/%3E%3Cpath d='M32 8v48'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preload" href="assets/maps/hero.webp" as="image" type="image/webp">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- SVG icon sprite -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="sigil-gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1d894"/><stop offset=".45" stop-color="#c9a45c"/><stop offset="1" stop-color="#7d5f2c"/>
+    </linearGradient>
+  </defs>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M16 16l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s6.5-6.1 6.5-11a6.5 6.5 0 1 0-13 0C5.5 14.9 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.6 4.6L19.5 6.8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.7"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0l-4.2-4.2M12 15l4.2-4.2M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V5m0 0L7.8 9.2M12 5l4.2 4.2M5 19.5h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-reset" viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.2-5.1M5 4.5V9h4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M7 17L17 7M9 7h8v8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-skull" viewBox="0 0 24 24"><path d="M12 3c-4.4 0-7.5 3-7.5 7.2 0 2.3 1 3.9 2.4 5v2.3c0 .8.6 1.5 1.5 1.5h1v1.2c0 .5.4.8.8.8h3.6c.4 0 .8-.3.8-.8V19h1c.9 0 1.5-.7 1.5-1.5v-2.3c1.4-1.1 2.4-2.7 2.4-5C19.5 6 16.4 3 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1.5" fill="currentColor"/><circle cx="15" cy="10.5" r="1.5" fill="currentColor"/><path d="M11 14.5v1.8M13 14.5v1.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-weak" viewBox="0 0 24 24"><path d="M6 6l6 6 6-6M6 12l6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.5v5.7c0 4.3-2.9 7.6-7 9.8-4.1-2.2-7-5.5-7-9.8V5.5L12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-physical" viewBox="0 0 24 24"><path d="M20 4l-1 4-9 9-3-3 9-9 4-1zM7 14l3 3M5 16l3 3M3 21l3-3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-slash" viewBox="0 0 24 24"><path d="M4 19c5-1 8.5-5 10.5-11M9 20c4-1.8 7-5 9-10M5 14c1.5-4 4-7 8-9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-dmg-pierce" viewBox="0 0 24 24"><path d="M4 20L18 6M12 6h6v6M7 13l4 4" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-strike" viewBox="0 0 24 24"><path d="M13.5 4.5l6 6-2.8 2.8-6-6zM11.5 11.5L4 19l1 1 7.5-7.5M15.5 6.5l2 2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-magic" viewBox="0 0 24 24"><path d="M11 3l1.9 5.1L18 10l-5.1 1.9L11 17l-1.9-5.1L4 10l5.1-1.9zM18.5 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-fire" viewBox="0 0 24 24"><path d="M12 3c2.4 2.8 5 5.4 5 8.8A5 5 0 0 1 7 11.8C7 10 8 8.6 9.2 7.4c.1 1.3.5 2.2 1.2 2.8C10.7 8 11.3 5.5 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M12 17c0 1.8 1.2 3.2 2.7 3.7" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-dmg-lightning" viewBox="0 0 24 24"><path d="M13 2L6 13h5l-1 9 8-12h-5l0-8z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-holy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9L7 7M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+  <symbol id="i-dmg-bleed" viewBox="0 0 24 24"><path d="M12 3s5.5 6.1 5.5 10.3A5.5 5.5 0 0 1 6.5 13.3C6.5 9.1 12 3 12 3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-frostbite" viewBox="0 0 24 24"><path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10M9 4.5L12 6l3-1.5M9 19.5L12 18l3 1.5M4 9.5l3 1-1 3M20 14.5l-3-1 1-3M20 9.5l-3 1 1 3M4 14.5l3-1-1-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-poison" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-4.5 8a2 2 0 0 0 1.8 3h9.4a2 2 0 0 0 1.8-3L14 9V3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="15" r=".9" fill="currentColor"/><circle cx="14" cy="13" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-dmg-scarlet-rot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 10.2C11 7 12 4 13.5 4s2.2 4 0 6.2M13.6 13c2.5-1.8 5.6-1.9 6.4-.5s-2 4.2-5.3 3.2M10.4 13c-2.5 1.8-5.6 1.9-6.4.5s2-4.2 5.3-3.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-sleep" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+  <symbol id="i-dmg-madness" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  <symbol id="i-tomb" viewBox="0 0 24 24"><path d="M7 21V10a5 5 0 0 1 10 0v11M4.5 21h15M12 7.5v7M9 11h6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 5h17l-6.5 7.6V19l-4 1.8v-8.2L3.5 5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M3 6.5l6-2.2 6 2.2 6-2.2v13.2l-6 2.2-6-2.2-6 2.2V6.5zM9 4.3v13.2M15 6.5v13.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 24 24"><path d="M8 5v14M8 5L4.5 8.5M8 5l3.5 3.5M16 19V5M16 19l-3.5-3.5M16 19l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="M5.5 9l6.5 6.5L18.5 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-sword" viewBox="0 0 24 24"><path d="M19.5 4.5L10 14l-2.5-2.5L17 2h2.5v2.5zM8 13.5l2.5 2.5M6.5 15L4 17.5 6.5 20 9 17.5M4.5 15.5l4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="grain" aria-hidden="true"></div>
+<a class="skip-link" href="#ledger-sec">Skip to the boss ledger</a>
+
+<!-- ============================== HERO ============================== -->
+<header class="hero" id="top">
+  <div class="hero-bg" aria-hidden="true"></div>
+  <div class="hero-veil" aria-hidden="true"></div>
+  <div class="hero-frame" aria-hidden="true"></div>
+
+  <div class="hero-inner">
+    <div class="brand">
+      <div class="brand-mark">
+        <svg class="sigil" viewBox="0 0 140 140" role="img" aria-label="The Elden Ring sigil">
+          <g fill="none" stroke="url(#sigil-gold)" stroke-linecap="round">
+            <circle cx="70" cy="68" r="46" stroke-width="2.4" stroke-dasharray="196 93" transform="rotate(-58 70 68)"/>
+            <circle cx="70" cy="68" r="46" stroke-width="2.4" stroke-dasharray="196 93" transform="rotate(58 70 68)"/>
+            <circle cx="70" cy="68" r="30" stroke-width="2" stroke-dasharray="126 62" transform="rotate(90 70 68)"/>
+            <circle cx="70" cy="68" r="13" stroke-width="1.8"/>
+            <path d="M70 6v128" stroke-width="2.2"/>
+            <path d="M70 104l-7 14 7 13 7-13-7-14z" stroke-width="1.8"/>
+            <path d="M70 62l-5.5 6 5.5 6 5.5-6-5.5-6z" stroke-width="1.8" fill="url(#sigil-gold)"/>
+            <path d="M40 68h16M84 68h16M70 47v7M36 96l11-6M104 96l-11-6" stroke-width="1.8"/>
+          </g>
+        </svg>
+      </div>
+      <p class="eyebrow"><span class="eyebrow-line"></span>The Lands Between · A Tarnished&rsquo;s Ledger<span class="eyebrow-line"></span></p>
+      <h1>Elden Ring<br><span class="h1-sub">Boss Compendium</span></h1>
+      <p class="lede">Every foe worth a health bar &mdash; from the windswept cliffs of Limgrave to the gilded ruins of the Realm of Shadow. Three hundred and fifty-eight names, fifteen hand-cropped maps, and one long night&rsquo;s hunt.</p>
+      <div class="hero-actions">
+        <a class="btn btn-gold" href="#ledger-sec"><svg><use href="#i-sword"/></svg>Enter the Hunt</a>
+        <a class="btn btn-ghost" href="#atlas"><svg><use href="#i-pin"/></svg>Open the Atlas</a>
+      </div>
+      <ul class="hero-facts" aria-label="At a glance">
+        <li><b id="fact-total">358</b><span>Bosses</span></li>
+        <li><b id="fact-maps">15</b><span>Area maps</span></li>
+        <li><b id="fact-main">62</b><span>Main bosses</span></li>
+        <li><b>100%</b><span>Offline</span></li>
+      </ul>
+    </div>
+
+    <div class="hero-seal" aria-hidden="true">
+      <svg class="seal-ring" viewBox="0 0 400 400">
+        <defs>
+          <path id="seal-arc" d="M200,200 m-152,0 a152,152 0 1,1 304,0 a152,152 0 1,1 -304,0"/>
+          <linearGradient id="seal-gold" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f6e2a6"/><stop offset=".5" stop-color="#c9a45c"/><stop offset="1" stop-color="#7c5e2c"/>
+          </linearGradient>
+        </defs>
+        <circle cx="200" cy="200" r="188" fill="none" stroke="url(#seal-gold)" stroke-opacity=".55" stroke-width="1.2"/>
+        <circle cx="200" cy="200" r="178" fill="none" stroke="url(#seal-gold)" stroke-opacity=".3" stroke-width="1" stroke-dasharray="2 7"/>
+        <circle cx="200" cy="200" r="118" fill="none" stroke="url(#seal-gold)" stroke-opacity=".4" stroke-width="1"/>
+        <circle cx="200" cy="200" r="110" fill="none" stroke="url(#seal-gold)" stroke-opacity=".25" stroke-width="1" stroke-dasharray="1 6"/>
+        <text fill="url(#seal-gold)" font-family="Jost, sans-serif" font-size="19" font-weight="500" letter-spacing="7">
+          <textPath href="#seal-arc" startOffset="0">SHARDBEARERS · DEMIGODS · BEASTS · OUTER GODS · </textPath>
+        </text>
+        <g fill="none" stroke="url(#seal-gold)" stroke-linecap="round">
+          <circle cx="200" cy="200" r="66" stroke-width="3" stroke-dasharray="280 135" transform="rotate(-58 200 200)"/>
+          <circle cx="200" cy="200" r="66" stroke-width="3" stroke-dasharray="280 135" transform="rotate(58 200 200)"/>
+          <circle cx="200" cy="200" r="41" stroke-width="2.4" stroke-dasharray="172 86" transform="rotate(90 200 200)"/>
+          <circle cx="200" cy="200" r="18" stroke-width="2"/>
+          <path d="M200 58v284" stroke-width="2.6"/>
+          <path d="M200 254l-9 20 9 20 9-20-9-20z" stroke-width="2"/>
+          <path d="M200 192l-7 8 7 8 7-8-7-8z" fill="url(#seal-gold)" stroke="none"/>
+          <path d="M158 200h22M220 200h22" stroke-width="2"/>
+          <path d="M166 240l14-9M220 240l14-9" stroke-width="1.6" opacity=".7"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <div class="hero-fade" aria-hidden="true"></div>
+</header>
+
+<main>
+  <!-- ============================== LEDGER STATS ============================== -->
+  <section class="stats-band" id="stats" aria-label="Hunt completion overview">
+    <div class="stats-panel">
+      <div class="stats-ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle class="ring-track" cx="100" cy="100" r="82"/>
+          <circle class="ring-fill" id="ring-fill" cx="100" cy="100" r="82"/>
+          <circle class="ring-inner" cx="100" cy="100" r="68"/>
+        </svg>
+        <div class="ring-text">
+          <span class="ring-pct" id="stat-pct">0%</span>
+          <span class="ring-label">of the hunt</span>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-cell">
+          <span class="stat-label">Total bosses</span>
+          <span class="stat-value" id="stat-total">358</span>
+          <span class="stat-sub" id="stat-total-sub">268 base · 90 Shadow of the Erdtree</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">Main bosses</span>
+          <span class="stat-value" id="stat-mains">62</span>
+          <span class="stat-sub">Legends, Gods &amp; Great Enemies</span>
+        </div>
+        <div class="stat-cell">
+          <span class="stat-label">Mini-bosses</span>
+          <span class="stat-value" id="stat-minis">296</span>
+          <span class="stat-sub">Field foes, invaders, contracts &amp; NPCs</span>
+        </div>
+        <div class="stat-cell stat-cell--slain">
+          <span class="stat-label">Slain</span>
+          <span class="stat-value" id="stat-killed">0</span>
+          <span class="stat-sub"><span id="stat-killed-main">0</span> main · <span id="stat-killed-mini">0</span> mini</span>
+        </div>
+        <div class="stat-cell stat-cell--left">
+          <span class="stat-label">Not killed</span>
+          <span class="stat-value" id="stat-left">358</span>
+          <span class="stat-sub" id="stat-left-sub">The hunt has not yet begun</span>
+        </div>
+        <div class="stat-cell stat-cell--dlc">
+          <span class="stat-label">Shadow of the Erdtree</span>
+          <span class="stat-value" id="stat-dlc">90</span>
+          <span class="stat-sub"><span id="stat-dlc-killed">0</span> DLC bosses slain</span>
+        </div>
+        <div class="stat-cell stat-cell--deaths">
+          <div class="stat-deaths-copy">
+            <span class="stat-label">Deaths</span>
+            <span class="stat-value" id="stat-deaths">0</span>
+            <span class="stat-sub" id="stat-deaths-sub">No deaths recorded yet</span>
+          </div>
+        </div>
+        <div class="stat-cell stat-cell--maps" id="stats-maps">
+          <span class="stat-label">Bosses per map</span>
+          <div class="map-rows" id="map-rows"><!-- filled by app.js --></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== TRACKER ============================== -->
+  <div class="hunt" id="hunt">
+  <!-- ============================== TRACKER ============================== -->
+  <section class="tracker" id="tracker" aria-label="Boss filter and ledger controls">
+    <div class="section-head">
+      <div class="ornament" aria-hidden="true"><i></i><svg viewBox="0 0 24 24"><path d="M12 2l7 10-7 10-7-10z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12 8l3 4-3 4-3-4z" fill="currentColor"/></svg><i></i></div>
+      <h2>The Ledger of Foes</h2>
+      <p class="section-sub">Search the roll, narrow the hunt, and mark each foe as slain. Every change is remembered in this browser.</p>
+    </div>
+  </section>
+
+  <div class="toolbar-dock" id="toolbar-dock">
+    <div class="toolbar" id="toolbar">
+      <label class="search" for="search-input">
+        <svg aria-hidden="true"><use href="#i-search"/></svg>
+        <input id="search-input" type="search" placeholder="Search bosses, places, regions…" autocomplete="off" spellcheck="false" aria-label="Search bosses">
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <button type="button" class="search-clear" id="search-clear" aria-label="Clear search" hidden><svg><use href="#i-x"/></svg></button>
+      </label>
+
+      <div class="chips" id="mode-chips" role="group" aria-label="Filter bosses">
+        <button type="button" class="chip is-active" data-mode="all" aria-pressed="true">All <span class="chip-count" data-count="all"></span></button>
+        <button type="button" class="chip" data-mode="main" aria-pressed="false">Main bosses <span class="chip-count" data-count="main"></span></button>
+        <button type="button" class="chip" data-mode="mini" aria-pressed="false">Mini-bosses <span class="chip-count" data-count="mini"></span></button>
+        <button type="button" class="chip" data-mode="checked" aria-pressed="false">Checked <span class="chip-count" data-count="checked"></span></button>
+        <button type="button" class="chip" data-mode="unchecked" aria-pressed="false">Unchecked <span class="chip-count" data-count="unchecked"></span></button>
+      </div>
+
+      <div class="filters" id="filters">
+        <div class="dd" data-dd="area">
+          <span class="field-label">Area</span>
+          <button type="button" class="dd-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by area">
+            <svg class="dd-ico" aria-hidden="true"><use href="#i-filter"/></svg>
+            <span class="dd-text">All areas</span>
+            <svg class="dd-chev" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+          <div class="dd-panel" role="listbox" aria-label="Areas" hidden></div>
+        </div>
+        <div class="dd" data-dd="diff">
+          <span class="field-label">Difficulty</span>
+          <button type="button" class="dd-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Filter by difficulty">
+            <svg class="dd-ico" aria-hidden="true"><use href="#i-skull"/></svg>
+            <span class="dd-text">Any difficulty</span>
+            <svg class="dd-chev" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+          <div class="dd-panel" role="listbox" aria-label="Difficulty" hidden></div>
+        </div>
+        <div class="dd" data-dd="sort">
+          <span class="field-label">Order</span>
+          <button type="button" class="dd-trigger" aria-haspopup="listbox" aria-expanded="false" aria-label="Order bosses">
+            <svg class="dd-ico" aria-hidden="true"><use href="#i-sort"/></svg>
+            <span class="dd-text">Progression order</span>
+            <svg class="dd-chev" aria-hidden="true"><use href="#i-chev-down"/></svg>
+          </button>
+          <div class="dd-panel" role="listbox" aria-label="Order" hidden></div>
+        </div>
+      </div>
+
+      <div class="tool-btns">
+        <button type="button" class="icon-btn death-log-btn" id="log-death-btn" title="Open the death log — pick which boss killed you">
+          <svg aria-hidden="true"><use href="#i-tomb"/></svg>
+          <span>Log a death</span>
+          <span class="death-log-count" id="log-death-count" aria-live="polite">0</span>
+        </button>
+        <button type="button" class="icon-btn" id="export-btn" title="Export your ledger as a themed Excel workbook (.xlsx)"><svg><use href="#i-download"/></svg><span>Export</span></button>
+        <button type="button" class="icon-btn" id="import-btn" title="Import a previously exported Excel or JSON file"><svg><use href="#i-upload"/></svg><span>Import</span></button>
+        <button type="button" class="icon-btn icon-btn--danger" id="reset-btn" title="Clear every slain mark and death count"><svg><use href="#i-reset"/></svg><span>Reset</span></button>
+        <input type="file" id="import-file" accept="application/json,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx" hidden>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================== WORKSPACE ============================== -->
+  <div class="workspace">
+
+    <!-- ------------------------------ ATLAS ------------------------------ -->
+    <section class="atlas" id="atlas" aria-label="Interactive area maps">
+      <div class="atlas-head">
+        <div>
+          <p class="atlas-kicker">The Atlas</p>
+          <h3 id="atlas-title">Limgrave &amp; Weeping Peninsula</h3>
+          <p class="atlas-blurb" id="atlas-blurb">Stormveil, the Gatefront fields and the windswept peninsula.</p>
+        </div>
+        <div class="atlas-count" aria-live="polite">
+          <span id="atlas-count-killed">0</span><span class="atlas-count-sep">/</span><span id="atlas-count-total">0</span>
+          <small id="atlas-count-label">slain in this area</small>
+        </div>
+      </div>
+
+      <div class="tabs-wrap">
+        <div class="tabs" id="map-tabs" role="tablist" aria-label="Area maps"><!-- filled by app.js --></div>
+      </div>
+
+      <div class="realm-bar" id="realm-bar" hidden>
+        <span class="realm-bar-label">Whole map</span>
+        <div class="realm-btns" id="realm-btns" role="tablist" aria-label="Whole realm maps"><!-- filled by app.js --></div>
+      </div>
+
+      <div class="map-card">
+        <div class="map-viewport" id="map-viewport" tabindex="0" role="application" aria-label="Zoomable area map. Drag to pan, scroll or pinch to zoom, double-click to zoom in.">
+          <div class="map-layer" id="map-layer">
+            <img class="map-img" id="map-img" alt="" draggable="false" decoding="async">
+            <div class="markers" id="markers"></div>
+          </div>
+          <div class="map-loading" id="map-loading" aria-hidden="true"><span></span></div>
+          <div class="map-controls" role="group" aria-label="Map zoom controls">
+            <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg><use href="#i-plus"/></svg></button>
+            <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg><use href="#i-minus"/></svg></button>
+            <button type="button" id="zoom-fit" aria-label="Reset zoom" title="Reset zoom"><svg><use href="#i-fit"/></svg></button>
+          </div>
+          <div class="map-legend" aria-hidden="true">
+            <span><i class="lg lg-main"></i>Main</span>
+            <span><i class="lg lg-mini"></i>Mini</span>
+            <span><i class="lg lg-slain"></i>Slain</span>
+          </div>
+          <div class="map-hint" id="map-hint" aria-hidden="true">Drag to pan · scroll or pinch to zoom</div>
+        </div>
+
+        <div class="pin-card" id="pin-card" hidden>
+          <div class="pin-card-body">
+            <p class="pin-card-kicker" id="pin-kicker"></p>
+            <h4 id="pin-name"></h4>
+            <p class="pin-card-meta" id="pin-meta"></p>
+          </div>
+          <div class="pin-card-actions">
+            <button type="button" class="btn btn-small btn-gold" id="pin-toggle"></button>
+            <button type="button" class="btn btn-small btn-ghost" id="pin-details">Details</button>
+            <button type="button" class="pin-close" id="pin-close" aria-label="Dismiss pin"><svg><use href="#i-x"/></svg></button>
+          </div>
+        </div>
+      </div>
+
+      <p class="atlas-foot" id="atlas-foot"></p>
+    </section>
+
+    <!-- ------------------------------ LIST ------------------------------ -->
+    <section class="ledger" id="ledger-sec" aria-label="Boss list">
+      <div class="ledger-bar">
+        <p class="result-line" id="result-line" aria-live="polite">Showing all 358 bosses</p>
+        <div class="ledger-tools">
+          <label class="perpage" for="perpage-select">
+            <span class="field-label">Per page</span>
+            <select id="perpage-select">
+              <option value="12">12</option>
+              <option value="24" selected>24</option>
+              <option value="48">48</option>
+              <option value="96">96</option>
+            </select>
+          </label>
+          <nav class="pager" id="pager" aria-label="Boss ledger pages" hidden>
+            <button type="button" class="pager-btn" id="page-prev" aria-label="Previous page"><svg aria-hidden="true"><use href="#i-chev-left"/></svg><span>Prev</span></button>
+            <div class="pager-nums" id="page-nums"></div>
+            <button type="button" class="pager-btn" id="page-next" aria-label="Next page"><span>Next</span><svg aria-hidden="true"><use href="#i-chev-right"/></svg></button>
+          </nav>
+          <button type="button" class="text-btn" id="clear-filters" hidden>Clear filters</button>
+        </div>
+      </div>
+      <div class="boss-list" id="boss-list"><!-- filled by app.js --></div>
+      <nav class="pager" id="pager-bottom" aria-label="Boss ledger pages" hidden>
+        <button type="button" class="pager-btn" id="page-prev-bottom" aria-label="Previous page"><svg aria-hidden="true"><use href="#i-chev-left"/></svg><span>Prev</span></button>
+        <div class="pager-nums" id="page-nums-bottom"></div>
+        <button type="button" class="pager-btn" id="page-next-bottom" aria-label="Next page"><span>Next</span><svg aria-hidden="true"><use href="#i-chev-right"/></svg></button>
+      </nav>
+      <div class="empty" id="empty-state" hidden>
+        <svg class="empty-sigil" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="150 70" transform="rotate(-40 60 60)"/><circle cx="60" cy="60" r="28" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="100 60" transform="rotate(35 60 60)"/><path d="M60 30v60M60 72l-9 12 9 14 9-14-9-12z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+        <h3>No foe answers that summons</h3>
+        <p>Nothing in the ledger matches your search and filters. Loosen the net, or clear everything and begin again.</p>
+        <button type="button" class="btn btn-ghost btn-small" id="empty-clear">Clear all filters</button>
+      </div>
+    </section>
+  </div>
+  </div><!-- /.hunt -->
+</main>
+
+<!-- ============================== FOOTER ============================== -->
+<footer class="footer" id="credits">
+  <div class="footer-sigil" aria-hidden="true">
+    <svg viewBox="0 0 140 140"><g fill="none" stroke="currentColor" stroke-linecap="round"><circle cx="70" cy="68" r="46" stroke-width="1.6" stroke-dasharray="196 93" transform="rotate(-58 70 68)"/><circle cx="70" cy="68" r="46" stroke-width="1.6" stroke-dasharray="196 93" transform="rotate(58 70 68)"/><circle cx="70" cy="68" r="24" stroke-width="1.4"/><path d="M70 10v120" stroke-width="1.6"/><path d="M70 106l-6 12 6 12 6-12-6-12z" stroke-width="1.4"/></g></svg>
+  </div>
+  <h2 class="footer-title">Credits &amp; Attribution</h2>
+  <p class="footer-lede">An unofficial, fan-made compendium. Not affiliated with or endorsed by FromSoftware or Bandai Namco Entertainment.</p>
+  <div class="footer-grid">
+    <div class="footer-col">
+      <h3>Game &amp; Imagery</h3>
+      <p><em>Elden Ring</em> and <em>Shadow of the Erdtree</em> © FromSoftware, Inc. / Bandai Namco Entertainment. All boss names, locations, lore and game imagery belong to their respective owners. This is a non-commercial fan project.</p>
+    </div>
+    <div class="footer-col">
+      <h3>Boss List &amp; Locations</h3>
+      <p>All 358 bosses (268 base game, 90 DLC) follow the listing in <a href="https://www.rockpapershotgun.com/elden-ring-boss-locations" target="_blank" rel="noopener noreferrer">Rock Paper Shotgun&rsquo;s Elden Ring boss locations guide</a>.</p>
+    </div>
+    <div class="footer-col">
+      <h3>Maps &amp; Coordinates</h3>
+      <p>Map tiles, markers and world coordinates are derived from <a href="https://github.com/EthanShoeDev/elden-ring-compass" target="_blank" rel="noopener noreferrer">EthanShoeDev / elden-ring-compass</a>, cropped locally into fifteen area plates.</p>
+    </div>
+    <div class="footer-col">
+      <h3>Typefaces &amp; Privacy</h3>
+      <p>Cinzel, Cormorant Garamond and Jost are self-hosted under the SIL Open Font License. No accounts, no analytics, no network calls: your ledger lives only in this browser&rsquo;s local storage.</p>
+    </div>
+  </div>
+  <p class="footer-base">Rise, Tarnished. The Lands Between are not finished with you yet.</p>
+</footer>
+
+<!-- ============================== MODAL ============================== -->
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+  <div class="modal-backdrop" data-close></div>
+  <article class="modal-panel" role="document">
+    <button type="button" class="modal-close" data-close aria-label="Close boss details"><svg><use href="#i-x"/></svg></button>
+    <div class="modal-body" id="modal-body"></div>
+  </article>
+</div>
+
+<div class="modal death-modal" id="death-modal" role="dialog" aria-modal="true" aria-labelledby="death-title" hidden>
+  <div class="modal-backdrop" data-death-close></div>
+  <article class="modal-panel death-panel" role="document">
+    <button type="button" class="modal-close" data-death-close aria-label="Close death log"><svg><use href="#i-x"/></svg></button>
+    <p class="md-kicker">Death log <span>·</span> <span id="death-total-kicker">0 deaths</span></p>
+    <h2 class="md-title" id="death-title">Who killed you?</h2>
+    <p class="md-sub">Tally deaths with the + and − buttons beside each boss. Died to a fall, a trap or something else? Use Other cause.</p>
+    <div class="death-other" id="death-other"></div>
+    <label class="search death-search" for="death-search">
+      <svg aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="death-search" type="search" placeholder="Search bosses, places, regions…" autocomplete="off" spellcheck="false" aria-label="Search bosses for the death log">
+    </label>
+    <div class="death-list" id="death-list"></div>
+    <div class="death-foot">
+      <span class="death-foot-note" id="death-foot-note" aria-live="polite">No deaths recorded yet</span>
+      <button type="button" class="text-btn" id="death-clear">Clear death log</button>
+    </div>
+  </article>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="false"></div>
+<div class="flip-ghosts" id="flip-ghosts" aria-hidden="true"></div>
+
+<noscript>
+  <div class="noscript">This compendium needs JavaScript to draw the 358-boss ledger and the interactive atlas.</div>
+</noscript>
+
+<script src="js/data.js"></script>
+<script src="js/lore/part-01.js"></script>
+<script src="js/lore/part-02.js"></script>
+<script src="js/lore/part-03.js"></script>
+<script src="js/lore/part-04.js"></script>
+<script src="js/lore/part-05.js"></script>
+<script src="js/lore/part-06.js"></script>
+<script src="js/lore/part-07.js"></script>
+<script src="js/lore/part-08.js"></script>
+<script src="js/lore/part-09.js"></script>
+<script src="js/images.js"></script>
+<script src="js/export-cover.js"></script>
+<script src="js/export.js"></script>
+<script src="js/guides.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
