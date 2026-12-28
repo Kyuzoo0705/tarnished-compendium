@@ -1,10 +1,12 @@
-# Elden Ring Boss Compendium
+# The Tarnished Ledger
 
-An offline, fan-made boss checklist and atlas for all 358 bosses of *Elden Ring* and *Shadow of the Erdtree* (268 base game, 90 DLC). No build step, no accounts, no tracking — open the page and start hunting.
+**Live site:** <https://kyuzoo0705.github.io/the-tarnished-ledger/>
+
+The Tarnished Ledger is an offline, fan-made Elden Ring boss checklist and atlas for all 358 bosses of *Elden Ring* and *Shadow of the Erdtree* (268 base game, 90 DLC). No build step, no accounts, no tracking — open the page and start hunting.
 
 ## Features
 
-- **Ledger of Foes** — search, filter and sort all 358 bosses by area, difficulty, type or story order; mark bosses slain; everything is saved in your browser's local storage.
+- **Ledger of Foes** — search, filter and sort all 358 bosses by area, difficulty, type or story order; mark bosses slain with a themed kill flourish; everything is saved in your browser's local storage.
 - **Death tracker** — log deaths per boss (with a stepper in each dossier) plus a separate count for non-boss deaths such as falls and traps.
 - **Boss dossiers** — local artwork, lore and description, a Tactics note, **Preparation** and **How to kill** advice, damage types, weaknesses, resistances and tags for every encounter.
 - **The Atlas** — 15 hand-cropped area maps plus three **Whole Map** plates (Lands Between, The Underground, Realm of Shadow) with every boss of that realm as a clickable marker. Pan, pinch and scroll to zoom; select a marker for a pin card, or jump to a boss from its dossier with *Show on map*.

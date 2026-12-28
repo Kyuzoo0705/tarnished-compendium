@@ -1,4 +1,4 @@
-/* Elden Ring Boss Compendium — themed Excel (.xlsx) export builder.
+/* The Tarnished Ledger — themed Excel (.xlsx) export builder for the Elden Ring boss compendium.
    Runs offline in the browser via the bundled ExcelJS copy (js/vendor/exceljs.min.js). */
 (function (global) {
   'use strict';
@@ -181,13 +181,13 @@
     }
 
     /* Hero block (left) */
-    mergeCell(ws, 2, 2, 2, 4, "THE LANDS BETWEEN  ·  A TARNISHED'S LEDGER", {
+    mergeCell(ws, 2, 2, 2, 4, 'ELDEN RING  ·  BOSS COMPENDIUM', {
       font: font(UI, 8.5, COLOR.gold, { bold: true }), alignment: align('left')
     });
-    mergeCell(ws, 3, 2, 3, 4, 'ELDEN RING', {
+    mergeCell(ws, 3, 2, 3, 4, 'THE TARNISHED', {
       font: font(SERIF, 32, COLOR.bone, { bold: true }), alignment: align('left')
     });
-    mergeCell(ws, 4, 2, 4, 4, 'BOSS COMPENDIUM', {
+    mergeCell(ws, 4, 2, 4, 4, 'LEDGER', {
       font: font(SERIF, 20, COLOR.gold, { bold: true }), alignment: align('left')
     });
     mergeCell(ws, 5, 2, 6, 4,
@@ -542,13 +542,13 @@
     const now = opts.now instanceof Date ? opts.now : new Date();
     const s = readState(data, opts.state || {});
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'Elden Ring Boss Compendium';
-    wb.lastModifiedBy = 'Elden Ring Boss Compendium';
+    wb.creator = 'The Tarnished Ledger';
+    wb.lastModifiedBy = 'The Tarnished Ledger';
     wb.created = now;
     wb.modified = now;
-    wb.title = 'Elden Ring Boss Compendium — Tarnished Ledger';
+    wb.title = 'The Tarnished Ledger — Elden Ring Boss Compendium';
     wb.subject = 'Boss hunt ledger: ' + s.killedN + ' of ' + s.total + ' slain, ' + s.totalDeaths + ' deaths logged';
-    wb.description = 'Exported from the offline Elden Ring Boss Compendium. Unofficial fan project.';
+    wb.description = 'Exported from The Tarnished Ledger, an offline fan-made Elden Ring boss compendium. Unofficial fan project.';
     wb.keywords = 'Elden Ring, Shadow of the Erdtree, boss checklist, ledger';
     const guides = (opts && opts.guides) || global.ER_GUIDES || {};
     buildSummary(wb, s, opts.cover || '', now);

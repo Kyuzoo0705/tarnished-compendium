@@ -1,4 +1,4 @@
-/* Elden Ring Boss Compendium — application logic (vanilla JS, no dependencies) */
+/* The Tarnished Ledger — application logic (vanilla JS, no dependencies) */
 (function () {
   'use strict';
 
@@ -137,6 +137,9 @@
   const deathClear = $('#death-clear');
   const deathOther = $('#death-other');
   const logDeathBtn = $('#log-death-btn');
+  const slainBanner = $('#slain-banner');
+  const slainBannerKicker = $('#slain-banner-kicker');
+  const slainBannerName = $('#slain-banner-name');
 
   mapCard.id = 'map-panel';
   mapCard.setAttribute('role', 'tabpanel');
@@ -471,6 +474,45 @@
   /* ================================================================ STATE CHANGES */
   function persist() { if (!storage.write([...state.killed])) warnNoStorage(); }
 
+  let slainFxTimer = 0, slainBannerTimer = 0;
+
+  function clearSlainFx() {
+    $$('.just-slain, .is-slain-fx').forEach((el) => el.classList.remove('just-slain', 'is-slain-fx'));
+  }
+
+  function playSlainFx(b) {
+    clearTimeout(slainFxTimer);
+    clearTimeout(slainBannerTimer);
+    clearSlainFx();
+    if (slainBanner) { slainBanner.hidden = true; slainBanner.classList.remove('is-showing'); }
+    if (!b) return;
+
+    const card = listEl.querySelector(`.boss-card[data-id="${b.id}"]`);
+    if (card) card.classList.add('just-slain');
+    const mk = markerEls.get(b.id);
+    if (mk) mk.classList.add('just-slain');
+    if (!modal.hidden && modalBossId === b.id) {
+      const art = $('.md-art', modal), btn = $('.md-actions [data-modal-act="toggle"]', modal);
+      if (art) art.classList.add('is-slain-fx');
+      if (btn) btn.classList.add('is-slain-fx');
+    }
+    const pinBtn = $('#pin-toggle');
+    if (pinBtn && state.selected === b.id) pinBtn.classList.add('is-slain-fx');
+
+    if (slainBanner && !reduceMotion.matches) {
+      slainBannerKicker.textContent = b.rank === 'main' ? 'Great Enemy Felled' : 'Enemy Felled';
+      slainBannerName.textContent = b.name;
+      slainBanner.hidden = false;
+      void slainBanner.offsetWidth;
+      slainBanner.classList.add('is-showing');
+      slainBannerTimer = setTimeout(() => {
+        slainBanner.hidden = true;
+        slainBanner.classList.remove('is-showing');
+      }, 1760);
+    }
+    slainFxTimer = setTimeout(clearSlainFx, 1000);
+  }
+
   function toggleKilled(id) {
     const b = bossById.get(id);
     if (!b) return;
@@ -499,6 +541,7 @@
     updateTabsProgress();
     updateMapRows();
     updateAtlasCount();
+    playSlainFx(now ? b : null);
   }
 
   function setKilled(ids) {
@@ -820,7 +863,7 @@
       el.style.top = v.toFixed(3) + '%';
       el.style.setProperty('--i', String(Math.min(idx, 20)));
       el.setAttribute('aria-label', `${b.name} — ${b.type}, difficulty ${b.diff} of 5, ${killed ? 'slain' : 'not slain'}. ${b.location}`);
-      el.innerHTML = `<span class="marker-pin"><span class="marker-tip" aria-hidden="true">${esc(b.name)}<em>${'◆'.repeat(b.diff)}</em></span></span>`;
+      el.innerHTML = `<span class="marker-pin"><span class="marker-burst" aria-hidden="true"></span><span class="marker-tip" aria-hidden="true">${esc(b.name)}<em>${'◆'.repeat(b.diff)}</em></span></span>`;
       markersEl.appendChild(el);
       markerEls.set(b.id, el);
       markerPos.set(b.id, { u: fx + u * fw / 100, v: fy + v * fh / 100 });

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Elden Ring Boss Compendium — styles
+   The Tarnished Ledger — styles
    Charcoal, umber, antique gold, bone, parchment and a little crimson.
    ========================================================================== */
 
@@ -272,7 +272,7 @@ body::after {
 
 .hero h1 {
   margin: 14px 0 20px;
-  font: 700 clamp(3rem, 7vw, 6.2rem)/.95 var(--font-display);
+  font: 700 clamp(2rem, 5.7vw, 5rem)/.95 var(--font-display);
   letter-spacing: .04em;
   text-transform: uppercase;
   color: var(--bone);
@@ -1230,6 +1230,21 @@ body::after {
 }
 .map-card.is-whole .marker-pin::before { width: 9px; height: 9px; }
 .map-card.is-whole .marker[data-rank="main"] .marker-pin::before { width: 12px; height: 12px; }
+.marker-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  margin: -8px 0 0 -8px;
+  border-radius: 50%;
+  border: 2px solid #f0a39a;
+  box-shadow: 0 0 12px rgba(210, 86, 74, .75);
+  opacity: 0;
+  pointer-events: none;
+}
+.marker.just-slain .marker-burst { animation: markerBurst .8s ease-out both; }
+.marker.just-slain .marker-pin::before { animation: slainPinPop .6s var(--ease-out) both; }
 .marker:hover, .marker:focus-visible { z-index: 25; }
 .marker:hover .marker-pin::before,
 .marker:focus-visible .marker-pin::before {
@@ -1597,7 +1612,7 @@ body::after {
   background: rgba(158, 47, 39, .14);
   transform: rotate(-3deg);
 }
-.is-killed .boss-stamp { display: inline-flex; animation: stampIn .35s cubic-bezier(.2, 1.4, .4, 1) both; }
+.is-killed .boss-stamp { display: inline-flex; }
 
 .boss-meta {
   display: flex;
@@ -1964,6 +1979,7 @@ body.modal-open { overflow: hidden; }
 .md-fact-value.is-crimson { color: #e98a80; }
 
 .md-art {
+  position: relative;
   margin: 0 0 18px;
   padding: 6px;
   background: rgba(0, 0, 0, .28);
@@ -2133,6 +2149,121 @@ body.modal-open { overflow: hidden; }
 }
 
 /* ==========================================================================
+   Slain flourish
+   ========================================================================== */
+.boss-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 2px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(112deg, transparent 28%, rgba(255, 231, 176, .3) 46%, rgba(235, 122, 108, .4) 54%, transparent 72%);
+  background-size: 260% 100%;
+  background-position: 120% 0;
+}
+.boss-card.just-slain { animation: slainCard .9s var(--ease-out) both; }
+.boss-card.just-slain::after { animation: slainSweep .85s ease-out both; }
+.boss-card.just-slain .boss-stamp { animation: stampIn .38s cubic-bezier(.2, 1.4, .4, 1) both; }
+.boss-check::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  border: 1.5px solid var(--crimson-hi);
+  opacity: 0;
+  pointer-events: none;
+  transform: scale(.45);
+}
+.boss-card.just-slain .boss-check::after { animation: slainBurst .72s ease-out .06s both; }
+
+.md-art::after {
+  content: '';
+  position: absolute;
+  inset: 6px;
+  border-radius: 1px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(112deg, transparent 28%, rgba(255, 231, 176, .34) 46%, rgba(235, 122, 108, .42) 54%, transparent 72%);
+  background-size: 260% 100%;
+  background-position: 120% 0;
+}
+.md-art.is-slain-fx { animation: slainArtFlash .9s ease-out both; }
+.md-art.is-slain-fx::after { animation: slainSweep .85s ease-out both; }
+.md-actions .btn.is-slain-fx,
+.pin-card .btn.is-slain-fx { animation: slainBtnPop .6s var(--ease-out) both; }
+
+.slain-banner {
+  position: fixed;
+  left: 50%;
+  top: 44%;
+  z-index: 2250;
+  width: min(760px, calc(100vw - 24px));
+  padding: 26px 20px 24px;
+  text-align: center;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+.slain-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse 55% 95% at 50% 50%, rgba(132, 44, 32, .35), transparent 72%),
+    linear-gradient(90deg, transparent, rgba(10, 8, 6, .9) 18%, rgba(10, 8, 6, .94) 50%, rgba(10, 8, 6, .9) 82%, transparent);
+  border-top: 1px solid rgba(243, 220, 155, .35);
+  border-bottom: 1px solid rgba(243, 220, 155, .35);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.slain-banner.is-showing { animation: slainBanner 1.75s ease both; }
+.slain-banner.is-showing::before { animation: slainBand 1.75s var(--ease-out) both; }
+.slain-banner-rule {
+  display: block;
+  position: relative;
+  width: min(300px, 72%);
+  height: 1px;
+  margin: 0 auto;
+  background: linear-gradient(90deg, transparent, rgba(243, 220, 155, .7), transparent);
+  opacity: 0;
+}
+.slain-banner-rule::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--gold-hi);
+  box-shadow: 0 0 10px rgba(243, 220, 155, .85);
+}
+.slain-banner.is-showing .slain-banner-rule { animation: slainRule 1.5s var(--ease-out) both; }
+.slain-banner-kicker {
+  margin: 14px 0 0;
+  font: 700 clamp(1rem, 4.6vw, 2.5rem)/1.15 var(--font-display);
+  letter-spacing: .22em;
+  text-transform: uppercase;
+  color: #f4dca0;
+  background: linear-gradient(180deg, #fff3cf 8%, #e8c67f 48%, #b68640 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 14px rgba(210, 150, 60, .5));
+}
+.slain-banner-name {
+  margin: 9px 0 0;
+  font: italic 600 clamp(1.05rem, 2.3vw, 1.4rem)/1.3 var(--font-serif);
+  letter-spacing: .03em;
+  color: var(--bone-dim);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, .9);
+}
+.slain-banner-rule:last-child { margin-top: 14px; }
+.slain-banner.is-showing .slain-banner-kicker { animation: slainKicker 1.75s cubic-bezier(.2, .8, .2, 1) both; }
+.slain-banner.is-showing .slain-banner-name { animation: slainName 1.75s ease both; }
+
+/* ==========================================================================
    Keyframes
    ========================================================================== */
 @keyframes heroDrift {
@@ -2187,6 +2318,66 @@ body.modal-open { overflow: hidden; }
   0%, 100% { transform: translateX(0); }
   30% { transform: translateX(-2px); }
   60% { transform: translateX(2px); }
+}
+@keyframes slainCard {
+  0% { transform: translateX(0); border-color: var(--line-soft); box-shadow: 0 10px 24px -18px #000; }
+  10% { transform: translateX(-3px); border-color: rgba(240, 163, 154, .9); box-shadow: 0 0 0 1px rgba(210, 86, 74, .5), 0 0 32px -4px rgba(210, 86, 74, .65), inset 0 0 28px rgba(158, 47, 39, .3); }
+  22% { transform: translateX(2px); }
+  34% { transform: translateX(-1px); }
+  48% { transform: translateX(0); border-color: rgba(240, 163, 154, .75); box-shadow: 0 0 0 1px rgba(210, 86, 74, .38), 0 0 24px -8px rgba(210, 86, 74, .5), inset 0 0 18px rgba(158, 47, 39, .2); }
+  100% { transform: translateX(0); border-color: rgba(158, 47, 39, .3); box-shadow: 0 10px 24px -18px #000; }
+}
+@keyframes slainSweep {
+  0% { opacity: 0; background-position: 120% 0; }
+  18% { opacity: 1; }
+  100% { opacity: 0; background-position: -40% 0; }
+}
+@keyframes slainBurst {
+  0% { opacity: .95; transform: scale(.45); }
+  100% { opacity: 0; transform: scale(2.25); }
+}
+@keyframes slainPinPop {
+  0% { scale: 1; }
+  35% { scale: 1.85; }
+  100% { scale: 1; }
+}
+@keyframes markerBurst {
+  0% { opacity: 1; scale: .5; }
+  100% { opacity: 0; scale: 3.4; }
+}
+@keyframes slainArtFlash {
+  0% { border-color: var(--line-soft); box-shadow: none; }
+  22% { border-color: rgba(240, 163, 154, .85); box-shadow: 0 0 30px -6px rgba(210, 86, 74, .65), inset 0 0 24px rgba(158, 47, 39, .22); }
+  100% { border-color: var(--line-soft); box-shadow: none; }
+}
+@keyframes slainBtnPop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.07); box-shadow: 0 0 0 3px rgba(210, 86, 74, .25), 0 10px 26px -6px rgba(210, 86, 74, .85); }
+  100% { transform: scale(1); }
+}
+@keyframes slainBanner {
+  0% { opacity: 0; }
+  10%, 78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes slainBand {
+  0% { opacity: 0; transform: scaleX(.72) scaleY(.4); }
+  16% { opacity: 1; transform: scaleX(1) scaleY(1); }
+  100% { opacity: 1; transform: scaleX(1) scaleY(1); }
+}
+@keyframes slainKicker {
+  0% { opacity: 0; transform: translateY(10px) scale(.95); letter-spacing: .1em; }
+  20% { opacity: 1; transform: translateY(0) scale(1); letter-spacing: .22em; }
+  100% { opacity: 1; transform: translateY(0) scale(1); letter-spacing: .22em; }
+}
+@keyframes slainName {
+  0%, 14% { opacity: 0; transform: translateY(6px); }
+  30%, 100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes slainRule {
+  0% { opacity: 0; transform: scaleX(0); }
+  22% { opacity: 1; transform: scaleX(1); }
+  100% { opacity: 1; transform: scaleX(1); }
 }
 
 /* ==========================================================================
@@ -2304,6 +2495,7 @@ body.modal-open { overflow: hidden; }
   .hero-facts b { font-size: 1.25rem; }
   .boss-type { letter-spacing: .06em; }
   .tab-btn { min-width: 96px; }
+  .slain-banner { padding: 22px 10px 20px; }
 }
 
 /* ==========================================================================
