@@ -78,6 +78,7 @@ data class UiState(
 )
 
 class CompendiumViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application
     private val repository = CompendiumRepository(application)
     private val store = HuntStore(application)
     private val _ui = mutableStateOf(UiState())
@@ -110,7 +111,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                     val wallpaper = when {
                         storedWallpaper in WallpaperOptions.BACKUP_IDS -> storedWallpaper
                         storedWallpaper == WallpaperOptions.CUSTOM &&
-                            customWallpaperFile(application).exists() -> WallpaperOptions.CUSTOM
+                            customWallpaperFile(app).exists() -> WallpaperOptions.CUSTOM
                         else -> WallpaperOptions.DEFAULT
                     }
                     val foesView = store.loadFoesView().takeIf { it in ProgressBackup.FOES_VIEWS } ?: "cards"
