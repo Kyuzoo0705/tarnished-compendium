@@ -1,0 +1,229 @@
+package com.kyuzoo.tarnishedcompendium
+
+import android.app.Application
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.kyuzoo.tarnishedcompendium.data.CompendiumData
+import com.kyuzoo.tarnishedcompendium.data.CompendiumRepository
+import com.kyuzoo.tarnishedcompendium.data.HuntStore
+import com.kyuzoo.tarnishedcompendium.domain.HuntRules
+import com.kyuzoo.tarnishedcompendium.domain.formatNumber
+import kotlinx.coroutines.launch
+
+enum class AppTab(val label: String) {
+    Foes("Foes"),
+    Atlas("Atlas"),
+    Armory("Armory"),
+    Hunt("Hunt")
+}
+
+data class UiState(
+    val loading: Boolean = true,
+    val error: String? = null,
+    val data: CompendiumData? = null,
+    val tab: AppTab = AppTab.Foes,
+    val killed: Set<String> = emptySet(),
+    val deaths: Map<String, Int> = emptyMap(),
+    val announcedTitle: Int? = null,
+    val toastQueue: List<String> = emptyList(),
+    val foesQuery: String = "",
+    val foesRank: String = "all",
+    val foesStatus: String = "all",
+    val foesArea: Int = 0,
+    val foesPage: Int = 1,
+    val foesPageSize: Int = HuntRules.DEFAULT_PAGE_SIZE,
+    val armKind: String = "weapons",
+    val armQuery: String = "",
+    val armCat: String = "all",
+    val armDlc: String = "all",
+    val armPage: Int = 1,
+    val armPageSize: Int = HuntRules.DEFAULT_PAGE_SIZE,
+    val selectedBossId: String? = null,
+    val overlayBossId: String? = null,
+    val selectedItemId: String? = null,
+    val overlayItemId: String? = null,
+    val atlasTab: Int = 1,
+    val atlasPinId: String? = null
+)
+
+class CompendiumViewModel(application: Application) : AndroidViewModel(application) {
+    private val repository = CompendiumRepository(application)
+    private val store = HuntStore(application)
+    private val _ui = mutableStateOf(UiState())
+    val ui: State<UiState> = _ui
+
+    init {
+        load()
+    }
+
+    fun load() {
+        viewModelScope.launch {
+            _ui.value = _ui.value.copy(loading = true, error = null)
+            runCatching { repository.load() }
+                .onSuccess { data ->
+                    val killed = store.loadKilled().filter { data.bossById.containsKey(it) }.toSet()
+                    val deaths = store.loadDeaths().filterKeys { data.bossById.containsKey(it) }
+                    val storedTitle = store.loadAnnouncedTitle()
+                        ?: HuntRules.titleIndex(killed.size, data.bosses.size).also {
+                            store.saveAnnouncedTitle(it)
+                        }
+                    _ui.value = _ui.value.copy(
+                        loading = false,
+                        error = null,
+                        data = data,
+                        killed = killed,
+                        deaths = deaths,
+                        announcedTitle = storedTitle,
+                        selectedBossId = _ui.value.selectedBossId ?: data.bosses.firstOrNull()?.id
+                    )
+                }
+                .onFailure { e ->
+                    _ui.value = _ui.value.copy(
+                        loading = false,
+                        error = e.message ?: "Could not load the compendium data."
+                    )
+                }
+        }
+    }
+
+    private fun update(block: (UiState) -> UiState) {
+        _ui.value = block(_ui.value)
+    }
+
+    fun setTab(tab: AppTab) = update {
+        it.copy(tab = tab, overlayBossId = null, overlayItemId = null)
+    }
+
+    // ---- Foes ----
+    fun setFoesQuery(value: String) = update { it.copy(foesQuery = value, foesPage = 1) }
+    fun setFoesRank(value: String) = update { it.copy(foesRank = value, foesPage = 1) }
+    fun setFoesStatus(value: String) = update { it.copy(foesStatus = value, foesPage = 1) }
+    fun setFoesArea(value: Int) = update { it.copy(foesArea = value, foesPage = 1) }
+    fun setFoesPage(page: Int) = update { it.copy(foesPage = page.coerceAtLeast(1)) }
+    fun setFoesPageSize(size: Int) = update { it.copy(foesPageSize = size, foesPage = 1) }
+    fun clearFoeFilters() = update {
+        it.copy(foesQuery = "", foesRank = "all", foesStatus = "all", foesArea = 0, foesPage = 1)
+    }
+
+    fun viewSlainFoes() = update {
+        it.copy(
+            tab = AppTab.Foes,
+            foesQuery = "",
+            foesRank = "all",
+            foesStatus = "slain",
+            foesArea = 0,
+            foesPage = 1,
+            overlayBossId = null,
+            overlayItemId = null
+        )
+    }
+
+    // ---- Armory ----
+    fun setArmKind(kind: String) = update {
+        it.copy(armKind = kind, armCat = "all", armPage = 1, selectedItemId = null)
+    }
+    fun setArmQuery(value: String) = update { it.copy(armQuery = value, armPage = 1) }
+    fun setArmCat(value: String) = update { it.copy(armCat = value, armPage = 1) }
+    fun setArmDlc(value: String) = update { it.copy(armDlc = value, armPage = 1) }
+    fun setArmPage(page: Int) = update { it.copy(armPage = page.coerceAtLeast(1)) }
+    fun setArmPageSize(size: Int) = update { it.copy(armPageSize = size, armPage = 1) }
+    fun clearArmFilters() = update { it.copy(armQuery = "", armCat = "all", armDlc = "all", armPage = 1) }
+
+    // ---- Hunt state mutations ----
+    fun toggleKilled(id: String) {
+        val st = _ui.value
+        val data = st.data ?: return
+        val boss = data.bossById[id] ?: return
+        val wasKilled = id in st.killed
+        val newKilled = if (wasKilled) st.killed - id else st.killed + id
+        store.saveKilled(newKilled)
+        val announcement = HuntRules.announceTitle(st.announcedTitle, newKilled.size, data.bosses.size)
+        if (announcement.storedIndex != st.announcedTitle) {
+            store.saveAnnouncedTitle(announcement.storedIndex)
+        }
+        val messages = mutableListOf<String>()
+        if (!wasKilled) {
+            val runes = boss.runes
+            messages += if (runes != null && runes > 0) {
+                "${boss.name} slain · +${formatNumber(runes)} runes"
+            } else {
+                "${boss.name} slain"
+            }
+        }
+        announcement.unlockedIndex?.let { idx ->
+            messages += "Title unlocked — ${HuntRules.TITLES[idx].name}"
+        }
+        _ui.value = st.copy(
+            killed = newKilled,
+            announcedTitle = announcement.storedIndex,
+            toastQueue = st.toastQueue + messages
+        )
+    }
+
+    fun bumpDeaths(id: String, delta: Int) {
+        val st = _ui.value
+        val data = st.data ?: return
+        if (!data.bossById.containsKey(id)) return
+        val next = ((st.deaths[id] ?: 0) + delta).coerceAtLeast(0)
+        val deaths = st.deaths.toMutableMap()
+        if (next == 0) deaths.remove(id) else deaths[id] = next
+        val immutable = deaths.toMap()
+        store.saveDeaths(immutable)
+        _ui.value = st.copy(deaths = immutable)
+    }
+
+    fun resetProgress() {
+        val st = _ui.value
+        store.saveKilled(emptySet())
+        store.saveDeaths(emptyMap())
+        // The announced-title flag is a high-water mark, matching the web tracker: resetting
+        // progress never lowers it, so titles must be earned and announced again only if raised.
+        _ui.value = st.copy(
+            killed = emptySet(),
+            deaths = emptyMap(),
+            foesPage = 1,
+            toastQueue = st.toastQueue + "Hunt progress reset"
+        )
+    }
+
+    // ---- Selection overlays ----
+    fun selectBoss(id: String?) = update { it.copy(selectedBossId = id) }
+    fun openBossOverlay(id: String) = update { it.copy(overlayBossId = id) }
+    fun closeBossOverlay() = update { it.copy(overlayBossId = null) }
+    fun selectItem(id: String?) = update { it.copy(selectedItemId = id) }
+    fun openItemOverlay(id: String) = update { it.copy(overlayItemId = id) }
+    fun closeItemOverlay() = update { it.copy(overlayItemId = null) }
+
+    fun showOnMap(id: String) {
+        val st = _ui.value
+        val boss = st.data?.bossById?.get(id) ?: return
+        update {
+            it.copy(
+                tab = AppTab.Atlas,
+                atlasTab = boss.tab,
+                atlasPinId = id,
+                overlayBossId = null,
+                selectedBossId = id
+            )
+        }
+    }
+
+    fun openAtlasTab(tabId: Int) = update {
+        it.copy(tab = AppTab.Atlas, atlasTab = tabId, atlasPinId = null, overlayBossId = null)
+    }
+
+    fun setAtlasTab(tabId: Int) = update { st ->
+        val pin = st.atlasPinId?.takeIf { id -> st.data?.bossById?.get(id)?.tab == tabId }
+        st.copy(atlasTab = tabId, atlasPinId = pin)
+    }
+
+    fun setAtlasPin(id: String?) = update { st ->
+        st.copy(atlasPinId = if (id != null && st.atlasPinId == id) null else id)
+    }
+
+    fun focusAtlasBoss(id: String) = update { it.copy(atlasPinId = id, selectedBossId = id) }
+
+    fun consumeToast() = update { it.copy(toastQueue = it.toastQueue.drop(1)) }
+}
