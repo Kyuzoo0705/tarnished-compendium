@@ -1279,6 +1279,10 @@
     const guideHtml = (guide.prep || guide.kill)
       ? `<div class="md-guide">${guide.prep ? `<div class="md-tip md-tip--prep"><h4>Preparation</h4><p>${esc(guide.prep)}</p></div>` : ''}${guide.kill ? `<div class="md-tip md-tip--kill"><h4>How to kill</h4><p>${esc(guide.kill)}</p></div>` : ''}</div>`
       : '';
+    const route = (window.ER_ROUTES || {})[b.id] || '';
+    const routeHtml = route
+      ? `<div class="md-tip md-tip--route"><h4>How to get there</h4><p>${esc(route)}</p></div>`
+      : '';
 
     return `
       <p class="md-kicker">№ ${pad3(b.n)} <span>·</span> ${esc(b.type)}${b.rank === 'main' ? ` <span>·</span> Main boss` : (b.type === 'Miniboss' ? '' : ` <span>·</span> Mini-boss`)}${b.master === 'M10' ? ' <span class="badge badge--dlc">DLC</span>' : ''}</p>
@@ -1288,6 +1292,7 @@
       <div class="md-grid">${facts}</div>
       ${descHtml}
       ${loreHtml}
+      ${routeHtml}
       <div class="md-tip"><h4>Tactics</h4><p>${esc(tip.note || 'No tactics recorded for this foe yet.')}</p></div>
       ${guideHtml}
       ${combosHtml ? `<div class="md-combos">${combosHtml}</div>` : ''}

@@ -2047,6 +2047,8 @@ body.modal-open { overflow: hidden; }
 .md-guide { margin: 0 0 16px; }
 .md-guide .md-tip { margin: 0 0 10px; }
 .md-guide .md-tip:last-child { margin-bottom: 0; }
+.md-tip--route { border-left-color: var(--gold); background: rgba(38, 28, 12, .2); }
+.md-tip--route h4 { color: var(--gold-hi); }
 .md-tip--prep { border-left-color: var(--gold-hi); }
 .md-tip--kill { border-left-color: var(--crimson-hi); background: rgba(60, 14, 10, .16); }
 .md-tip--kill h4 { color: #e98a80; }

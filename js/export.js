@@ -367,13 +367,13 @@
   }
 
   /* ------------------------------------------------------------------ Boss Ledger sheet */
-  function buildLedger(wb, s, now, guides) {
+  function buildLedger(wb, s, now, guides, routes) {
     const ws = wb.addWorksheet('Boss Ledger');
     ws.properties.tabColor = { argb: COLOR.goldLo };
     ws.columns = [
       { width: 8, hidden: true }, { width: 6 }, { width: 38 }, { width: 14.5 }, { width: 7.5 },
       { width: 15 }, { width: 7.5 }, { width: 34 }, { width: 28 }, { width: 26 }, { width: 10 },
-      { width: 11 }, { width: 6 }, { width: 82 }, { width: 52 }, { width: 66 }
+      { width: 11 }, { width: 6 }, { width: 82 }, { width: 52 }, { width: 66 }, { width: 66 }
     ];
 
     const bosses = s.bosses.slice().sort((a, b) => a.order - b.order);
@@ -381,7 +381,7 @@
     const dataEnd = dataStart + bosses.length - 1;
     const otherRow = dataEnd + 1;
     const totalRow = otherRow + 1;
-    const LAST = 16;
+    const LAST = 17;
 
     for (let r = 1; r <= totalRow; r++) paintBand(ws, r, 1, LAST, COLOR.ink);
     ws.getRow(1).height = 30;
@@ -395,7 +395,7 @@
     mergeCell(ws, 1, 7, 1, LAST, bosses.length + ' BOSSES  ·  EXPORTED ' + dateLine, {
       font: font(UI, 8, COLOR.ash), alignment: align('right')
     });
-    mergeCell(ws, 2, 2, 2, LAST, 'Slain foes are stamped in crimson, main bosses carry a gilded name, and every filter arrow works from the header row — with preparation and kill guides for every foe.', {
+    mergeCell(ws, 2, 2, 2, LAST, 'Slain foes are stamped in crimson, main bosses carry a gilded name, and every filter arrow works from the header row — with directions, preparation and kill guides for every foe.', {
       font: font(SERIF, 9, COLOR.ash, { italic: true }), alignment: align('left')
     });
 
@@ -403,7 +403,8 @@
       [1, 'ID', 'center'], [2, '#', 'center'], [3, 'Boss', 'left'], [4, 'Status', 'center'],
       [5, 'Deaths', 'center'], [6, 'Type', 'left'], [7, 'Rank', 'center'], [8, 'Area', 'left'],
       [9, 'Location', 'left'], [10, 'Region', 'left'], [11, 'Runes', 'right'], [12, 'Difficulty', 'center'],
-      [13, 'DLC', 'center'], [14, 'Tip / Note', 'left'], [15, 'Preparation', 'left'], [16, 'How to kill', 'left']
+      [13, 'DLC', 'center'], [14, 'Tip / Note', 'left'], [15, 'Preparation', 'left'], [16, 'How to kill', 'left'],
+      [17, 'How to get there', 'left']
     ];
     const headStyle = {
       font: font(UI, 8, COLOR.goldHi, { bold: true }), fill: fill(COLOR.umber),
@@ -423,7 +424,8 @@
       const g = guides[b.name] || {};
       const prep = g.prep || '';
       const kill = g.kill || '';
-      const guideLines = Math.max(1, Math.ceil(prep.length / 58), Math.ceil(kill.length / 74));
+      const route = routes[b.id] || '';
+      const guideLines = Math.max(1, Math.ceil(prep.length / 58), Math.ceil(kill.length / 74), Math.ceil(route.length / 64));
       ws.getRow(row).height = Math.max(21, guideLines * 11.5 + 6);
       const killed = s.killed.has(b.id);
       const main = b.rank === 'main';
@@ -494,6 +496,10 @@
         font: font(UI, 8.5, killed ? COLOR.ashDim : COLOR.bone),
         alignment: align('left', { indent: 1, wrapText: true })
       }, base));
+      setCell(ws, row, 17, route, Object.assign({
+        font: font(UI, 8.5, killed ? COLOR.ashDim : COLOR.boneDim),
+        alignment: align('left', { indent: 1, wrapText: true })
+      }, base));
     });
 
     /* Other causes + totals footer */
@@ -525,11 +531,11 @@
       fill: fill(COLOR.ink), border: { top: edge('thin', COLOR.goldLine) }, alignment: align('left')
     });
 
-    ws.autoFilter = 'B3:P' + dataEnd;
+    ws.autoFilter = 'B3:Q' + dataEnd;
     ws.views = [{ state: 'frozen', xSplit: 3, ySplit: 3, showGridLines: false, zoomScale: 90 }];
     ws.pageSetup = {
       orientation: 'landscape', paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0,
-      printTitlesRow: '1:3', printArea: 'A1:P' + totalRow,
+      printTitlesRow: '1:3', printArea: 'A1:Q' + totalRow,
       margins: { left: 0.3, right: 0.3, top: 0.4, bottom: 0.4, header: 0.2, footer: 0.2 }
     };
   }
@@ -551,8 +557,9 @@
     wb.description = 'Exported from Tarnished Compendium, an offline fan-made Elden Ring boss compendium. Unofficial fan project.';
     wb.keywords = 'Elden Ring, Shadow of the Erdtree, boss checklist, ledger';
     const guides = (opts && opts.guides) || global.ER_GUIDES || {};
+    const routes = (opts && opts.routes) || global.ER_ROUTES || {};
     buildSummary(wb, s, opts.cover || '', now);
-    buildLedger(wb, s, now, guides);
+    buildLedger(wb, s, now, guides, routes);
     return wb;
   }
 
