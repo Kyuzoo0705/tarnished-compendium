@@ -749,6 +749,14 @@ private fun LoadedApp(
                                     modifier = contentModifier
                                 )
                                 if (state.navStyle == NavStyle.Pill) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .fillMaxWidth()
+                                            .background(FadeBottom)
+                                            .navigationBarsPadding()
+                                            .height(92.dp)
+                                    )
                                     GlassPill(
                                         current = state.tab,
                                         onSelect = onSelectTab,
