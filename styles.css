@@ -1877,6 +1877,52 @@ body.modal-open { overflow: hidden; }
 .modal-close:hover { color: var(--gold-hi); border-color: var(--gold); background: rgba(201, 164, 92, .1); transform: rotate(90deg); }
 .modal-close svg { width: 16px; height: 16px; }
 
+/* Export chooser dialog */
+.export-modal .modal-backdrop {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.export-panel {
+  width: min(420px, 100%);
+  padding: 28px 26px 24px;
+}
+.export-panel .md-title { margin-right: 40px; font-size: clamp(1.35rem, 5vw, 1.75rem); }
+.export-panel .md-sub { margin-bottom: 16px; font-size: 1rem; }
+.export-options { display: flex; flex-direction: column; gap: 9px; }
+.export-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  background: rgba(0, 0, 0, .18);
+  border: 1px solid var(--line-soft);
+  border-radius: 2px;
+  color: var(--parch);
+  cursor: pointer;
+  transition: color .2s, border-color .2s, background .2s, transform .15s;
+}
+.export-option:hover { color: var(--gold-hi); border-color: var(--gold); background: rgba(201, 164, 92, .09); }
+.export-option:active { transform: translateY(1px); }
+.export-option:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+.export-option-ico {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: rgba(201, 164, 92, .08);
+  color: var(--gold-hi);
+}
+.export-option-ico svg { width: 18px; height: 18px; }
+.export-option-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.export-option-copy strong { font: 600 .95rem/1.25 var(--font-display); letter-spacing: .03em; color: var(--bone); }
+.export-option:hover .export-option-copy strong { color: var(--gold-hi); }
+.export-option-copy small { font: 400 .74rem/1.4 var(--font-ui); letter-spacing: .02em; color: var(--ash); }
+.export-option-chev { width: 16px; height: 16px; flex: none; color: var(--gold); opacity: .7; }
+
 /* Death log dialog */
 .death-panel {
   display: flex;

@@ -273,8 +273,7 @@
           <span>Log a death</span>
           <span class="death-log-count" id="log-death-count" aria-live="polite">0</span>
         </button>
-        <button type="button" class="icon-btn" id="export-btn" title="Export your ledger as a themed Excel workbook (.xlsx)"><svg><use href="#i-download"/></svg><span>Excel</span></button>
-        <button type="button" class="icon-btn" id="export-json-btn" title="Export your slain marks and death counts as a JSON backup (.json)"><svg><use href="#i-download"/></svg><span>JSON</span></button>
+        <button type="button" class="icon-btn" id="export-btn" title="Export your ledger as Excel or JSON"><svg><use href="#i-download"/></svg><span>Export</span></button>
         <button type="button" class="icon-btn" id="import-btn" title="Import a previously exported Excel or JSON file"><svg><use href="#i-upload"/></svg><span>Import</span></button>
         <button type="button" class="icon-btn icon-btn--danger" id="reset-btn" title="Clear every slain mark and death count"><svg><use href="#i-reset"/></svg><span>Reset</span></button>
         <input type="file" id="import-file" accept="application/json,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,.xlsx" hidden>
@@ -437,6 +436,28 @@
     <div class="death-foot">
       <span class="death-foot-note" id="death-foot-note" aria-live="polite">No deaths recorded yet</span>
       <button type="button" class="text-btn" id="death-clear">Clear death log</button>
+    </div>
+  </article>
+</div>
+
+<div class="modal export-modal" id="export-modal" role="dialog" aria-modal="true" aria-labelledby="export-title" hidden>
+  <div class="modal-backdrop" data-export-close></div>
+  <article class="modal-panel export-panel" role="document">
+    <button type="button" class="modal-close" data-export-close aria-label="Close export options"><svg><use href="#i-x"/></svg></button>
+    <p class="md-kicker">Export ledger</p>
+    <h2 class="md-title" id="export-title">Choose a format</h2>
+    <p class="md-sub">Save your slain marks and death counts to a file.</p>
+    <div class="export-options">
+      <button type="button" class="export-option" id="export-excel-btn" data-export-choice="excel">
+        <span class="export-option-ico"><svg aria-hidden="true"><use href="#i-download"/></svg></span>
+        <span class="export-option-copy"><strong>Excel workbook</strong><small>.xlsx · themed ledger with guides and maps</small></span>
+        <svg class="export-option-chev" aria-hidden="true"><use href="#i-chev-right"/></svg>
+      </button>
+      <button type="button" class="export-option" id="export-json-btn" data-export-choice="json">
+        <span class="export-option-ico"><svg aria-hidden="true"><use href="#i-download"/></svg></span>
+        <span class="export-option-copy"><strong>JSON backup</strong><small>.json · lightweight save, works with the Android app</small></span>
+        <svg class="export-option-chev" aria-hidden="true"><use href="#i-chev-right"/></svg>
+      </button>
     </div>
   </article>
 </div>

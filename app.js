@@ -159,6 +159,8 @@
   const modal = $('#modal');
   const modalBody = $('#modal-body');
   const modalPanel = $('.modal-panel', modal);
+  const exportModal = $('#export-modal');
+  const exportPanel = $('.export-panel', exportModal);
   const deathModal = $('#death-modal');
   const deathPanel = $('.death-panel', deathModal);
   const deathList = $('#death-list');
@@ -1705,8 +1707,31 @@
   }
 
   const exportBtn = $('#export-btn');
-  exportBtn.addEventListener('click', async () => {
-    if (exportBtn.disabled) return;
+  let exportTrigger = null;
+
+  function openExportModal(trigger) {
+    if (!exportModal || !exportModal.hidden) return;
+    exportTrigger = trigger || document.activeElement;
+    exportModal.hidden = false;
+    document.body.classList.add('modal-open');
+    const closeBtn = $('.modal-close', exportModal);
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+  }
+
+  function closeExportModal() {
+    if (!exportModal || exportModal.hidden) return;
+    exportModal.hidden = true;
+    if (modal.hidden && (!deathModal || deathModal.hidden)) document.body.classList.remove('modal-open');
+    const back = exportTrigger;
+    exportTrigger = null;
+    if (back && back.isConnected && !back.disabled && !back.closest('[hidden]')) back.focus({ preventScroll: true });
+    else searchInput.focus({ preventScroll: true });
+  }
+
+  let exportBusy = false;
+  async function exportExcel() {
+    if (exportBusy) return;
+    exportBusy = true;
     exportBtn.disabled = true;
     exportBtn.setAttribute('aria-busy', 'true');
     try {
@@ -1727,14 +1752,13 @@
       console.error(err);
       toast('Could not build the Excel export — please try again.', 'warn');
     } finally {
+      exportBusy = false;
       exportBtn.disabled = false;
       exportBtn.removeAttribute('aria-busy');
     }
-  });
+  }
 
-  const exportJsonBtn = $('#export-json-btn');
-  exportJsonBtn.addEventListener('click', () => {
-    if (exportJsonBtn.disabled) return;
+  function exportJson() {
     const deaths = {};
     Object.keys(state.deaths).sort().forEach((id) => {
       const n = Math.floor(Number(state.deaths[id]));
@@ -1753,7 +1777,19 @@
     );
     const k = state.killed.size, d = deathTotal();
     toast(`Exported ${k} slain boss${k === 1 ? '' : 'es'} and ${d} death${d === 1 ? '' : 's'} to tarnished-compendium-backup.json`);
-  });
+  }
+
+  exportBtn.addEventListener('click', () => openExportModal(exportBtn));
+  if (exportModal) {
+    exportModal.addEventListener('click', (e) => {
+      if (e.target.closest('[data-export-close]')) { closeExportModal(); return; }
+      const choice = e.target.closest('[data-export-choice]');
+      if (!choice) return;
+      closeExportModal();
+      if (choice.dataset.exportChoice === 'excel') exportExcel();
+      else if (choice.dataset.exportChoice === 'json') exportJson();
+    });
+  }
 
   async function importXlsx(f) {
     const ExcelJS = await loadExcelJs();
@@ -1871,6 +1907,11 @@
 
   /* ================================================================ GLOBAL KEYBOARD */
   document.addEventListener('keydown', (e) => {
+    if (exportModal && !exportModal.hidden) {
+      if (e.key === 'Escape') { e.preventDefault(); closeExportModal(); }
+      else if (e.key === 'Tab') trapFocus(e, exportPanel);
+      return;
+    }
     if (deathModal && !deathModal.hidden) {
       if (e.key === 'Escape') { e.preventDefault(); closeDeathModal(); }
       else if (e.key === 'Tab') trapFocus(e, deathPanel);
