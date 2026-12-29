@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,8 +57,10 @@ fun BossCard(
     regionName: String,
     killed: Boolean,
     selected: Boolean,
+    deaths: Int,
     onOpen: () -> Unit,
     onToggleKilled: () -> Unit,
+    onDeathDelta: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(8.dp)
@@ -95,10 +98,13 @@ fun BossCard(
         modifier = modifier
             .fillMaxWidth()
             .panel(shape = shape, selected = selected)
-            .clickable(onClickLabel = "Open dossier", onClick = onOpen)
     ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = "Open dossier", onClick = onOpen)
+                .padding(8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -264,6 +270,32 @@ fun BossCard(
                     )
                 }
             }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column {
+                Text(
+                    text = "DEATHS TO THIS FOE",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.sp,
+                        letterSpacing = 1.1.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Ash
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (deaths == 0) "None recorded yet" else "$deaths recorded",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                    color = BoneDim
+                )
+            }
+            DeathsStepper(deaths = deaths, onDelta = onDeathDelta, compact = true)
+        }
         }
     }
 }

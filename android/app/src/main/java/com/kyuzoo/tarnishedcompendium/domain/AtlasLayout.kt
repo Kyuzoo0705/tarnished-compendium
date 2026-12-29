@@ -61,4 +61,18 @@ object AtlasLayout {
         }
         return ids.indices.associate { ids[it] to (xs[it] to ys[it]) }
     }
+
+    /** Maps full master-image coordinates to percentages of the whole-map plate. */
+    fun wholeMapPositions(
+        points: Map<String, Pair<Double, Double>>,
+        masterWidth: Int,
+        masterHeight: Int
+    ): Map<String, Pair<Float, Float>> {
+        if (masterWidth <= 0 || masterHeight <= 0 || points.isEmpty()) return emptyMap()
+        return points.mapValues { (_, point) ->
+            val u = (point.first / masterWidth * 100.0).toFloat().coerceIn(2f, 98f)
+            val v = (point.second / masterHeight * 100.0).toFloat().coerceIn(2f, 98f)
+            u to v
+        }
+    }
 }

@@ -232,8 +232,8 @@ fun BossDossier(
                     overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(7.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                FlowRow(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     TagBadge(
@@ -324,7 +324,7 @@ fun BossDossier(
                     maxLines = 1
                 )
             }
-            DeathsControl(deaths = deaths, onDelta = onDeathDelta)
+            DeathsStepper(deaths = deaths, onDelta = onDeathDelta)
         }
         Spacer(Modifier.height(8.dp))
         OutlinedButton(
@@ -630,79 +630,6 @@ private fun StatCell(
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
             color = valueColor
         )
-    }
-}
-
-@Composable
-private fun DeathsControl(
-    deaths: Int,
-    onDelta: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(8.dp)
-    val hapticsOn = LocalHapticsEnabled.current
-    val haptic = LocalHapticFeedback.current
-    Row(
-        modifier = modifier
-            .height(52.dp)
-            .clip(shape)
-            .background(Ink, shape)
-            .border(1.dp, LineSoft, shape),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = {
-                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDelta(-1)
-            },
-            enabled = deaths > 0,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_minus),
-                contentDescription = "Remove one death",
-                tint = if (deaths > 0) BoneDim else GoldLine,
-                modifier = Modifier.size(18.dp)
-            )
-        }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(min = 36.dp)
-        ) {
-            Text(
-                text = deaths.toString(),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 15.sp,
-                    lineHeight = 17.sp
-                ),
-                color = Bone,
-                maxLines = 1
-            )
-            Text(
-                text = "DEATHS",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 7.sp,
-                    letterSpacing = 1.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = Ash,
-                maxLines = 1
-            )
-        }
-        IconButton(
-            onClick = {
-                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                onDelta(1)
-            },
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_plus),
-                contentDescription = "Add one death",
-                tint = GoldHi,
-                modifier = Modifier.size(18.dp)
-            )
-        }
     }
 }
 

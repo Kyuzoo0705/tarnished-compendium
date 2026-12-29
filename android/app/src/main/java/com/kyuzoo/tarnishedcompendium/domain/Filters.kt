@@ -48,10 +48,37 @@ object ArmoryFilters {
             if (dlc == "base" && item.dlc) return@filter false
             if (dlc == "dlc" && !item.dlc) return@filter false
             if (q.isNotEmpty()) {
-                val haystack = (item.name + " " + item.category).lowercase()
+                val haystack = buildString {
+                    append(item.name).append(' ')
+                    append(item.category).append(' ')
+                    append(item.description).append(' ')
+                    append(item.location).append(' ')
+                    append(item.armorSet)
+                }.lowercase()
                 if (!haystack.contains(q)) return@filter false
             }
             true
         }
+    }
+}
+
+data class ArmorSetGroup(
+    val name: String,
+    val pieces: List<com.kyuzoo.tarnishedcompendium.data.GearItem>
+) {
+    val isSet: Boolean get() = name != ArmorGroups.INDIVIDUAL_GROUP
+}
+
+object ArmorGroups {
+    const val INDIVIDUAL_GROUP = "Individual pieces"
+
+    fun group(armors: List<com.kyuzoo.tarnishedcompendium.data.GearItem>): List<ArmorSetGroup> {
+        val grouped = armors.groupBy { it.armorSet.trim() }
+        val sets = grouped
+            .filterKeys { it.isNotEmpty() }
+            .map { (name, pieces) -> ArmorSetGroup(name, pieces) }
+            .sortedBy { it.name.lowercase() }
+        val individual = grouped[""].orEmpty()
+        return if (individual.isEmpty()) sets else sets + ArmorSetGroup(INDIVIDUAL_GROUP, individual)
     }
 }

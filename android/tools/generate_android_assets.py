@@ -149,6 +149,17 @@ def build_images():
         im = Image.open(src).convert("RGB").resize((1280, 960), Image.LANCZOS)
         im.save(os.path.join(map_out, f"tab-{i:02d}.webp"), "WEBP", quality=74, method=6)
         m += 1
+    masters = [
+        ("M00", "lands-between.webp"),
+        ("M01", "the-underground.webp"),
+        ("M10", "realm-of-shadow.webp"),
+    ]
+    for master_id, src_name in masters:
+        src = os.path.join(ROOT, "assets", "maps", src_name)
+        im = Image.open(src).convert("RGB")
+        im.thumbnail((2400, 2400), Image.LANCZOS)
+        im.save(os.path.join(map_out, f"master-{master_id}.webp"), "WEBP", quality=78, method=6)
+        m += 1
     total_map = sum(os.path.getsize(os.path.join(map_out, f)) for f in os.listdir(map_out))
     print(f"map images: {m} files, {total_map/1024/1024:.1f} MB")
 

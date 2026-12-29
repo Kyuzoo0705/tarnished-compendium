@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -72,6 +73,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -108,13 +110,25 @@ fun AtlasScreen(
 ) {
     val tab = data.tabById[state.atlasTab] ?: data.tabs.first()
     val regionNames = remember(data) { data.regions.associate { it.id to it.name } }
-    val bosses = remember(data, tab.id) { data.bosses.filter { it.tab == tab.id } }
-    val positions = remember(tab.id, tab.crop) {
-        AtlasLayout.pinPositions(bosses.associate { it.id to (it.x to it.y) }, tab.crop)
+    val wholeMap = state.atlasWholeMap
+    val master = data.masters.firstOrNull { it.id == state.atlasMaster }
+        ?: data.masters.firstOrNull { it.id == tab.master }
+        ?: data.masters.first()
+    val bosses = remember(data, tab.id, master.id, wholeMap) {
+        if (wholeMap) data.bosses.filter { it.master == master.id }
+        else data.bosses.filter { it.tab == tab.id }
+    }
+    val positions = remember(data, tab.id, tab.crop, master.id, master.width, master.height, wholeMap) {
+        val points = bosses.associate { it.id to (it.x to it.y) }
+        if (wholeMap) {
+            AtlasLayout.wholeMapPositions(points, master.width, master.height)
+        } else {
+            AtlasLayout.pinPositions(points, tab.crop)
+        }
     }
     val selected = state.selectedBossId
         ?.let { data.bossById[it] }
-        ?.takeIf { it.tab == tab.id }
+        ?.takeIf { if (wholeMap) it.master == master.id else it.tab == tab.id }
     val slainHere = bosses.count { it.id in state.killed }
     val motion = LocalMotionEnabled.current
 
@@ -126,17 +140,48 @@ fun AtlasScreen(
         ) {
             Spacer(Modifier.height(8.dp))
             FilterChipRow {
-                data.tabs.forEach { t ->
-                    ChoiceChip(
-                        label = "${romanTab(t.id)} · ${shortTabName(t.id, t.name)}",
-                        selected = t.id == tab.id,
-                        onClick = { vm.setAtlasTab(t.id) }
-                    )
+                ChoiceChip(
+                    label = "Area maps",
+                    selected = !wholeMap,
+                    onClick = { vm.setAtlasWholeMap(false) }
+                )
+                ChoiceChip(
+                    label = "Whole map",
+                    selected = wholeMap,
+                    onClick = { vm.setAtlasWholeMap(true) }
+                )
+            }
+            if (wholeMap) {
+                FilterChipRow {
+                    data.masters.forEach { m ->
+                        ChoiceChip(
+                            label = "${m.name} (${m.bossCount})",
+                            selected = m.id == master.id,
+                            onClick = { vm.setAtlasMaster(m.id) }
+                        )
+                    }
+                }
+            } else {
+                FilterChipRow {
+                    data.tabs.forEach { t ->
+                        ChoiceChip(
+                            label = "${romanTab(t.id)} · ${shortTabName(t.id, t.name)}",
+                            selected = t.id == tab.id,
+                            onClick = { vm.setAtlasTab(t.id) }
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(4.dp))
             MapPlate(
-                tab = tab,
+                mapKey = if (wholeMap) "master-${master.id}" else "tab-${tab.id}",
+                imagePath = if (wholeMap) {
+                    "maps/master-${master.id}.webp"
+                } else {
+                    "maps/tab-${tab.id.toString().padStart(2, '0')}.webp"
+                },
+                imageDescription = if (wholeMap) "Map of ${master.name}" else "Map of ${tab.name}",
+                aspect = if (wholeMap) master.width.toFloat() / master.height.toFloat() else 4f / 3f,
                 bosses = bosses,
                 positions = positions,
                 killed = state.killed,
@@ -151,13 +196,13 @@ fun AtlasScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = "${romanTab(tab.id)} · ${tab.name}",
+                            text = if (wholeMap) master.name else "${romanTab(tab.id)} · ${tab.name}",
                             style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                             color = Bone,
                             modifier = Modifier.weight(1f)
                         )
                         TagBadge(
-                            text = "${tab.count} foes",
+                            text = if (wholeMap) "${master.bossCount} foes" else "${tab.count} foes",
                             contentColor = GoldHi,
                             background = GoldSoft,
                             borderColor = GoldLine
@@ -165,13 +210,18 @@ fun AtlasScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = tab.blurb,
+                        text = if (wholeMap) {
+                            "Every boss charted on ${master.name}, placed at their true position on the full map."
+                        } else {
+                            tab.blurb
+                        },
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
                         color = Ash
                     )
                     Spacer(Modifier.height(6.dp))
+                    val mainCount = bosses.count { it.isMain }
                     Text(
-                        text = "${tab.main} main bosses · ${tab.count - tab.main} mini-bosses · $slainHere slain here",
+                        text = "$mainCount main bosses · ${bosses.size - mainCount} mini-bosses · $slainHere slain here",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 10.sp,
                             letterSpacing = 0.4.sp,
@@ -200,13 +250,15 @@ fun AtlasScreen(
                         boss = boss,
                         regionName = regionNames[boss.region] ?: boss.region,
                         killed = boss.id in state.killed,
+                        deaths = state.deaths[boss.id] ?: 0,
+                        onDeathDelta = { delta -> vm.bumpDeaths(boss.id, delta) },
                         onOpen = { vm.openBossOverlay(boss.id) },
                         onToggleKilled = { vm.toggleKilled(boss.id) }
                     )
                 } else {
                     Text(
                         text = "Tap a pin to inspect a boss. Gold pins are still standing; crimson pins are slain. " +
-                            "Main bosses are diamonds, mini-bosses are dots.",
+                            "Main bosses are rotated squares, mini-bosses are dots.",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
                         color = Ash
                     )
@@ -222,7 +274,20 @@ fun AtlasScreen(
                 LegendMarker(label = "Mini-boss")
                 LegendMarker(label = "Slain", slain = true)
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(4.dp))
+            AtlasBossList(
+                bosses = bosses,
+                killed = state.killed,
+                selectedId = state.atlasPinId ?: selected?.id,
+                deaths = state.deaths,
+                listKey = if (wholeMap) "master-${master.id}" else "tab-${tab.id}",
+                onOpenBoss = { boss ->
+                    vm.focusAtlasBoss(boss.id)
+                    if (!dualPane) vm.openBossOverlay(boss.id)
+                },
+                onDeathDelta = { boss, delta -> vm.bumpDeaths(boss.id, delta) }
+            )
+            Spacer(Modifier.height(12.dp))
         }
     }
 
@@ -232,10 +297,11 @@ fun AtlasScreen(
             Box(Modifier.width(1.dp).fillMaxHeight().background(LineSoft))
             if (selected != null) {
                 val regionName = regionNames[selected.region] ?: selected.region
+                val selectedTab = data.tabById[selected.tab]
                 BossDossier(
                     boss = selected,
                     regionName = regionName,
-                    tabName = shortTabName(tab.id, tab.name),
+                    tabName = shortTabName(selected.tab, selectedTab?.name ?: ""),
                     totalBosses = data.bosses.size,
                     killed = selected.id in state.killed,
                     deaths = state.deaths[selected.id] ?: 0,
@@ -262,7 +328,10 @@ fun AtlasScreen(
 
 @Composable
 private fun MapPlate(
-    tab: MapTab,
+    mapKey: String,
+    imagePath: String,
+    imageDescription: String,
+    aspect: Float,
     bosses: List<Boss>,
     positions: Map<String, Pair<Float, Float>>,
     killed: Set<String>,
@@ -276,9 +345,9 @@ private fun MapPlate(
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var viewport by remember { mutableStateOf(IntSize.Zero) }
-    var scale by remember(tab.id) { mutableFloatStateOf(1f) }
-    var offset by remember(tab.id) { mutableStateOf(Offset.Zero) }
-    var animJob by remember(tab.id) { mutableStateOf<Job?>(null) }
+    var scale by remember(mapKey) { mutableFloatStateOf(1f) }
+    var offset by remember(mapKey) { mutableStateOf(Offset.Zero) }
+    var animJob by remember(mapKey) { mutableStateOf<Job?>(null) }
 
     fun clampOffset(next: Offset, s: Float, w: Int = viewport.width, h: Int = viewport.height): Offset {
         if (w <= 0 || h <= 0) return Offset.Zero
@@ -321,7 +390,7 @@ private fun MapPlate(
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(aspect)
             .clip(shape)
             .background(Ink, shape)
             .border(1.dp, GoldLine, shape)
@@ -331,7 +400,7 @@ private fun MapPlate(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(tab.id) {
+                .pointerInput(mapKey) {
                     // Single-finger drags stay with the page scroll at 1x; pinch and zoomed pans grab the map.
                     awaitEachGesture {
                         awaitFirstDown(requireUnconsumed = false)
@@ -363,7 +432,7 @@ private fun MapPlate(
                         }
                     }
                 }
-                .pointerInput(tab.id) {
+                .pointerInput(mapKey) {
                     detectTapGestures(
                         onDoubleTap = { pos ->
                             if (viewport.width > 0 && viewport.height > 0) {
@@ -393,9 +462,10 @@ private fun MapPlate(
                 }
         ) {
             AssetImage(
-                path = "maps/tab-${tab.id.toString().padStart(2, '0')}.webp",
-                contentDescription = "Map of ${tab.name}",
+                path = imagePath,
+                contentDescription = imageDescription,
                 modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit,
                 alpha = 0.95f
             )
             if (viewport.width > 0 && viewport.height > 0) {
@@ -801,15 +871,7 @@ private fun MapPin(
                         color = Bone,
                         maxLines = 1
                     )
-                    Text(
-                        text = "◆".repeat(boss.diff.coerceIn(1, 5)),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 8.5.sp,
-                            letterSpacing = 0.6.sp
-                        ),
-                        color = Gold,
-                        maxLines = 1
-                    )
+                    DifficultyPips(boss.diff, skullSize = 9.dp)
                 }
             }
         }
@@ -821,6 +883,8 @@ private fun SelectedPinCard(
     boss: Boss,
     regionName: String,
     killed: Boolean,
+    deaths: Int,
+    onDeathDelta: (Int) -> Unit,
     onOpen: () -> Unit,
     onToggleKilled: () -> Unit
 ) {
@@ -886,16 +950,50 @@ private fun SelectedPinCard(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        DifficultyPips(boss.diff, skullSize = 10.dp)
+                        Text(
+                            text = "${boss.type} · ${if (boss.isMain) "Main boss" else "Mini-boss"}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = GoldHi,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(2.dp))
                     Text(
-                        text = "${boss.type} · ${if (boss.isMain) "Main boss" else "Mini-boss"} · " + runesLabel(boss.runes),
+                        text = runesLabel(boss.runes),
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = GoldHi,
+                        color = Ash,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    SectionLabel("Deaths recorded", color = Ash)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = if (deaths == 0) "No deaths yet" else "$deaths against ${boss.name}",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                        color = BoneDim,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                DeathsStepper(deaths = deaths, onDelta = onDeathDelta, compact = true)
+            }
+            Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -962,6 +1060,137 @@ private fun SelectedPinCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AtlasBossList(
+    bosses: List<Boss>,
+    killed: Set<String>,
+    selectedId: String?,
+    deaths: Map<String, Int>,
+    listKey: String,
+    onOpenBoss: (Boss) -> Unit,
+    onDeathDelta: (Boss, Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (bosses.isEmpty()) return
+    val ordered = remember(bosses) { bosses.sortedBy { it.order } }
+    var shown by remember(listKey) { mutableStateOf(12) }
+    val visible = ordered.take(shown)
+    val remaining = ordered.size - visible.size
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(bottom = 6.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_skull),
+                contentDescription = null,
+                tint = Gold,
+                modifier = Modifier.size(12.dp)
+            )
+            SectionLabel("Foes charted here")
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "${ordered.count { it.id in killed }} / ${ordered.size} SLAIN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Ash
+            )
+        }
+        Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+            Column {
+                visible.forEachIndexed { index, boss ->
+                    if (index > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    AtlasBossRow(
+                        boss = boss,
+                        killed = boss.id in killed,
+                        selected = boss.id == selectedId,
+                        deaths = deaths[boss.id] ?: 0,
+                        onOpen = { onOpenBoss(boss) },
+                        onDeathDelta = { delta -> onDeathDelta(boss, delta) }
+                    )
+                }
+            }
+        }
+        if (remaining > 0) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedButton(
+                onClick = { shown += 24 },
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, GoldLine),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            ) {
+                Text(
+                    text = "Show ${remaining.coerceAtMost(24)} more · $remaining remaining",
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AtlasBossRow(
+    boss: Boss,
+    killed: Boolean,
+    selected: Boolean,
+    deaths: Int,
+    onOpen: () -> Unit,
+    onDeathDelta: (Int) -> Unit
+) {
+    val rowBg = if (selected) GoldSoft.copy(alpha = 0.55f) else Color.Transparent
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(rowBg)
+            .clickable(onClickLabel = "Open ${boss.name} dossier", onClick = onOpen)
+            .padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(7.dp)
+                .clip(CircleShape)
+                .background(if (killed) CrimsonHi else Gold)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = boss.name,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                color = if (killed) BoneDim else Bone,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                DifficultyPips(boss.diff, skullSize = 9.5.dp)
+                Text(
+                    text = boss.location,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 0.1.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
+                    color = Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+        DeathsStepper(deaths = deaths, onDelta = onDeathDelta, compact = true)
     }
 }
 

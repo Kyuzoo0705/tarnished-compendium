@@ -8,6 +8,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,6 +39,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -54,8 +58,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -386,48 +392,107 @@ fun <T> DropdownChoice(
     label: String,
     options: List<Pair<T, String>>,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selected: T? = null
 ) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(6.dp)
-    Box(modifier) {
+    val shape = RoundedCornerShape(10.dp)
+    val motion = LocalMotionEnabled.current
+    val chevronTurn by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = tween(if (motion) 180 else 0),
+        label = "dropdownChevron"
+    )
+    Box(modifier, contentAlignment = Alignment.CenterStart) {
         Box(
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .clickable { open = true },
-            contentAlignment = Alignment.Center
+                .clip(RoundedCornerShape(10.dp))
+                .semantics { role = Role.Button }
+                .clickable(onClickLabel = "Open $label menu") { open = true },
+            contentAlignment = Alignment.CenterStart
         ) {
             Row(
                 modifier = Modifier
-                    .height(32.dp)
+                    .height(36.dp)
                     .clip(shape)
-                    .background(Panel, shape)
+                    .background(CardBrush, shape)
                     .border(1.dp, if (open) Gold else LineSoft, shape)
-                    .padding(horizontal = 11.dp),
+                    .padding(start = 12.dp, end = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.2.sp),
-                    color = BoneDim,
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        letterSpacing = 0.2.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = if (open) GoldHi else Bone,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
-                Icon(
-                    painter = painterResource(R.drawable.ic_chev_down),
-                    contentDescription = null,
-                    tint = Ash,
-                    modifier = Modifier.size(16.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(if (open) Gold else GoldSoft, CircleShape)
+                        .border(1.dp, if (open) GoldHi else GoldLine, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chev_down),
+                        contentDescription = null,
+                        tint = if (open) GoldInk else GoldHi,
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer { rotationZ = chevronTurn }
+                    )
+                }
             }
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            modifier = Modifier.widthIn(min = 224.dp),
+            shape = RoundedCornerShape(12.dp),
+            containerColor = Color(0xFF1A140E),
+            tonalElevation = 0.dp,
+            shadowElevation = 14.dp,
+            border = BorderStroke(1.dp, GoldLine)
+        ) {
             options.forEach { (value, text) ->
+                val isSelected = value == selected
                 DropdownMenuItem(
-                    text = { Text(text, style = MaterialTheme.typography.bodyMedium, color = Bone) },
+                    text = {
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = if (isSelected) GoldHi else Bone,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
+                    trailingIcon = if (isSelected) {
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = "Selected",
+                                tint = GoldHi,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    } else {
+                        null
+                    },
+                    colors = MenuDefaults.itemColors(textColor = Bone, trailingIconColor = GoldHi),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     onClick = {
                         open = false
                         onSelect(value)
@@ -520,7 +585,8 @@ fun <T> PaginationBar(
             DropdownChoice(
                 label = "${page.pageSize} / page",
                 options = HuntRules.PAGE_SIZE_OPTIONS.map { it to "$it per page" },
-                onSelect = onPageSize
+                onSelect = onPageSize,
+                selected = page.pageSize
             )
         }
         if (page.totalPages > 1) {
@@ -660,21 +726,108 @@ fun DamageChip(
 }
 
 @Composable
-fun DifficultyPips(diff: Int, modifier: Modifier = Modifier) {
+fun DifficultyPips(diff: Int, modifier: Modifier = Modifier, skullSize: Dp = 11.dp) {
+    val level = diff.coerceIn(0, 5)
     Row(
-        modifier = modifier.semantics { contentDescription = "Difficulty $diff of 5" },
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Difficulty $level of 5"
+        },
+        horizontalArrangement = Arrangement.spacedBy(1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         repeat(5) { i ->
-            Box(
-                Modifier
-                    .size(6.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .then(
-                        if (i < diff) Modifier.background(Gold, RoundedCornerShape(1.dp))
-                        else Modifier.background(GoldLine, RoundedCornerShape(1.dp))
-                    )
+            Icon(
+                painter = painterResource(R.drawable.ic_skull),
+                contentDescription = null,
+                tint = if (i < level) Gold else GoldLine,
+                modifier = Modifier.size(skullSize)
+            )
+        }
+    }
+}
+
+@Composable
+fun DeathsStepper(
+    deaths: Int,
+    onDelta: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Deaths",
+    compact: Boolean = false
+) {
+    val shape = RoundedCornerShape(if (compact) 7.dp else 8.dp)
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val stepWidth = 48.dp
+    Row(
+        modifier = modifier
+            .height(48.dp)
+            .clip(shape)
+            .background(Ink, shape)
+            .border(1.dp, LineSoft, shape),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = stepWidth, height = 48.dp)
+                .semantics {
+                    contentDescription = "Decrease $label"
+                    role = Role.Button
+                }
+                .clickable(enabled = deaths > 0, role = Role.Button) {
+                    if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDelta(-1)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_minus),
+                contentDescription = null,
+                tint = if (deaths > 0) BoneDim else GoldLine,
+                modifier = Modifier.size(if (compact) 15.dp else 17.dp)
+            )
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.widthIn(min = if (compact) 26.dp else 34.dp)
+        ) {
+            Text(
+                text = deaths.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = if (compact) 13.5.sp else 15.sp,
+                    lineHeight = if (compact) 15.sp else 17.sp
+                ),
+                color = if (deaths > 0) Bone else BoneDim,
+                maxLines = 1
+            )
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 6.5.sp,
+                    letterSpacing = 0.8.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Ash,
+                maxLines = 1
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(width = stepWidth, height = 48.dp)
+                .semantics {
+                    contentDescription = "Increase $label"
+                    role = Role.Button
+                }
+                .clickable(role = Role.Button) {
+                    if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onDelta(1)
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_plus),
+                contentDescription = null,
+                tint = GoldHi,
+                modifier = Modifier.size(if (compact) 15.dp else 17.dp)
             )
         }
     }

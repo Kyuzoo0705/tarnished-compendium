@@ -1,5 +1,8 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -36,6 +39,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -51,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +72,7 @@ import com.kyuzoo.tarnishedcompendium.NavStyle
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
+import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
 import com.kyuzoo.tarnishedcompendium.domain.HuntRules
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 
@@ -77,8 +84,16 @@ fun SettingsOverlay(
     vm: CompendiumViewModel
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    var showImport by remember { mutableStateOf(false) }
+    var importText by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
+    var backupStatus by remember { mutableStateOf<String?>(null) }
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val clipboard = remember(context) {
+        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    }
     val tick: () -> Unit = {
         if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
@@ -241,6 +256,73 @@ fun SettingsOverlay(
                             SettingsStatRow("Deaths recorded", formatNumber(state.deaths.values.sum()))
                             SettingsStatRow("Area maps", data.tabs.size.toString())
                             Spacer(Modifier.height(10.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                            Spacer(Modifier.height(12.dp))
+                            SectionLabel("Backup & restore", color = Ash)
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    tick()
+                                    val copied = runCatching {
+                                        clipboard.setPrimaryClip(
+                                            ClipData.newPlainText(
+                                                "Tarnished Compendium backup",
+                                                vm.exportBackup()
+                                            )
+                                        )
+                                    }.isSuccess
+                                    backupStatus = if (copied) {
+                                        "Backup JSON copied to clipboard."
+                                    } else {
+                                        "Could not copy the backup to the clipboard."
+                                    }
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, GoldLine),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_upload),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text("Export progress to clipboard", style = MaterialTheme.typography.labelLarge)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(
+                                onClick = {
+                                    tick()
+                                    importError = null
+                                    showImport = true
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, GoldLine),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_download),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(7.dp))
+                                Text("Import progress from backup", style = MaterialTheme.typography.labelLarge)
+                            }
+                            backupStatus?.let { status ->
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    text = status,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                    color = BoneDim
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                            Spacer(Modifier.height(12.dp))
                             OutlinedButton(
                                 onClick = { confirmReset = true },
                                 shape = RoundedCornerShape(8.dp),
@@ -283,6 +365,109 @@ fun SettingsOverlay(
                 }
             }
         }
+    }
+
+    if (showImport) {
+        AlertDialog(
+            onDismissRequest = {
+                showImport = false
+                importError = null
+            },
+            containerColor = Umber,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = Bone,
+            textContentColor = BoneDim,
+            title = { Text("Import backup", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column {
+                    Text(
+                        "Paste a backup JSON exported from this app. Importing replaces your current slain marks, deaths and saved settings.",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = importText,
+                        onValueChange = {
+                            importText = it
+                            importError = null
+                        },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
+                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        placeholder = {
+                            Text(
+                                "Paste backup JSON here…",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = AshDim
+                            )
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Bone,
+                            unfocusedTextColor = Bone,
+                            cursorColor = GoldHi,
+                            focusedBorderColor = Gold,
+                            unfocusedBorderColor = LineSoft,
+                            focusedContainerColor = Panel,
+                            unfocusedContainerColor = Panel,
+                            focusedPlaceholderColor = AshDim,
+                            unfocusedPlaceholderColor = AshDim
+                        )
+                    )
+                    importError?.let { error ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = CrimsonInk
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    TextButton(
+                        onClick = {
+                            val pasted = runCatching {
+                                clipboard.primaryClip
+                                    ?.getItemAt(0)
+                                    ?.coerceToText(context)
+                                    ?.toString()
+                            }.getOrNull()
+                            if (pasted.isNullOrBlank()) {
+                                importError = "Clipboard is empty."
+                            } else {
+                                importText = pasted
+                                importError = null
+                            }
+                        }
+                    ) {
+                        Text("Paste from clipboard", color = GoldHi)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val parsed = ProgressBackup.decode(importText, data.bossById.keys)
+                    parsed.onSuccess { backup ->
+                        tick()
+                        vm.importBackup(backup)
+                        backupStatus = "Backup imported · ${backup.killed.size} slain · " +
+                            "${backup.deaths.values.sum()} deaths"
+                        showImport = false
+                        importText = ""
+                        importError = null
+                    }.onFailure { error ->
+                        importError = error.message ?: "Could not read that backup."
+                    }
+                }) {
+                    Text("Import", color = GoldHi, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showImport = false
+                    importError = null
+                }) {
+                    Text("Cancel", color = BoneDim)
+                }
+            }
+        )
     }
 
     if (confirmReset) {

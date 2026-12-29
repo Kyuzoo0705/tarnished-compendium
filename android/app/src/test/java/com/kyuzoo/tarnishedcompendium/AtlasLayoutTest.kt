@@ -44,6 +44,27 @@ class AtlasLayoutTest {
     }
 
     @Test
+    fun mapsWholeMapCoordinatesToPercentagesAndClamps() {
+        val positions = AtlasLayout.wholeMapPositions(
+            points = mapOf(
+                "center" to (500.0 to 250.0),
+                "corner" to (0.0 to 500.0),
+                "outside" to (900.0 to -50.0)
+            ),
+            masterWidth = 1000,
+            masterHeight = 500
+        )
+        assertEquals(50f, positions.getValue("center").first, 0.001f)
+        assertEquals(50f, positions.getValue("center").second, 0.001f)
+        assertEquals(2f, positions.getValue("corner").first, 0.001f)
+        assertEquals(98f, positions.getValue("corner").second, 0.001f)
+        assertEquals(98f, positions.getValue("outside").first, 0.001f)
+        assertEquals(2f, positions.getValue("outside").second, 0.001f)
+        assertTrue(AtlasLayout.wholeMapPositions(emptyMap(), 1000, 500).isEmpty())
+        assertTrue(AtlasLayout.wholeMapPositions(mapOf("a" to (1.0 to 1.0)), 0, 500).isEmpty())
+    }
+
+    @Test
     fun isDeterministicAndHandlesInvalidInput() {
         val points = mapOf(
             "x" to (2820.0 to 6810.0),

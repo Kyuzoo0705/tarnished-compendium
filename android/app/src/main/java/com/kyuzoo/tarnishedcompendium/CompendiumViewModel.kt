@@ -5,9 +5,11 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.kyuzoo.tarnishedcompendium.data.BackupProgress
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.CompendiumRepository
 import com.kyuzoo.tarnishedcompendium.data.HuntStore
+import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
 import com.kyuzoo.tarnishedcompendium.domain.HuntRules
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 import kotlinx.coroutines.launch
@@ -41,6 +43,7 @@ data class UiState(
     val foesPage: Int = 1,
     val foesPageSize: Int = HuntRules.DEFAULT_PAGE_SIZE,
     val armKind: String = "weapons",
+    val armorView: String = "sets",
     val armQuery: String = "",
     val armCat: String = "all",
     val armDlc: String = "all",
@@ -51,6 +54,8 @@ data class UiState(
     val selectedItemId: String? = null,
     val overlayItemId: String? = null,
     val atlasTab: Int = 1,
+    val atlasWholeMap: Boolean = false,
+    val atlasMaster: String = "M00",
     val atlasPinId: String? = null,
     val navStyle: NavStyle = NavStyle.Pill,
     val animations: Boolean = true,
@@ -146,6 +151,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setArmKind(kind: String) = update {
         it.copy(armKind = kind, armCat = "all", armPage = 1, selectedItemId = null)
     }
+    fun setArmorView(view: String) = update { it.copy(armorView = view, armPage = 1) }
     fun setArmQuery(value: String) = update { it.copy(armQuery = value, armPage = 1) }
     fun setArmCat(value: String) = update { it.copy(armCat = value, armPage = 1) }
     fun setArmDlc(value: String) = update { it.copy(armDlc = value, armPage = 1) }
@@ -225,6 +231,8 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 tab = AppTab.Atlas,
                 atlasTab = boss.tab,
+                atlasWholeMap = false,
+                atlasMaster = boss.master,
                 atlasPinId = id,
                 overlayBossId = null,
                 selectedBossId = id
@@ -232,13 +240,35 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
-    fun openAtlasTab(tabId: Int) = update {
-        it.copy(tab = AppTab.Atlas, atlasTab = tabId, atlasPinId = null, overlayBossId = null)
+    fun openAtlasTab(tabId: Int) = update { st ->
+        val master = st.data?.tabById?.get(tabId)?.master ?: st.atlasMaster
+        st.copy(
+            tab = AppTab.Atlas,
+            atlasTab = tabId,
+            atlasWholeMap = false,
+            atlasMaster = master,
+            atlasPinId = null,
+            overlayBossId = null
+        )
     }
 
     fun setAtlasTab(tabId: Int) = update { st ->
         val pin = st.atlasPinId?.takeIf { id -> st.data?.bossById?.get(id)?.tab == tabId }
-        st.copy(atlasTab = tabId, atlasPinId = pin)
+        val master = st.data?.tabById?.get(tabId)?.master ?: st.atlasMaster
+        st.copy(atlasTab = tabId, atlasWholeMap = false, atlasMaster = master, atlasPinId = pin)
+    }
+
+    fun setAtlasWholeMap(enabled: Boolean) = update { st ->
+        val master = if (enabled) {
+            st.data?.tabById?.get(st.atlasTab)?.master ?: st.atlasMaster
+        } else {
+            st.atlasMaster
+        }
+        st.copy(atlasWholeMap = enabled, atlasMaster = master, atlasPinId = null)
+    }
+
+    fun setAtlasMaster(master: String) = update {
+        it.copy(atlasMaster = master, atlasPinId = null)
     }
 
     fun setAtlasPin(id: String?) = update { st ->
@@ -276,6 +306,68 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         store.savePageSize(size)
         update { it.copy(foesPageSize = size, armPageSize = size, foesPage = 1, armPage = 1) }
     }
+
+    // ---- Backup & restore ----
+    fun exportBackup(): String {
+        val st = _ui.value
+        return ProgressBackup.encode(
+            killed = st.killed,
+            deaths = st.deaths,
+            navStyle = st.navStyle.name,
+            animations = st.animations,
+            haptics = st.haptics,
+            hideSlain = st.hideSlain,
+            pageSize = st.foesPageSize
+        )
+    }
+
+    fun importBackup(backup: BackupProgress) {
+        val st = _ui.value
+        val data = st.data ?: return
+        val killed = backup.killed.filterTo(mutableSetOf()) { data.bossById.containsKey(it) }
+        val deaths = backup.deaths
+            .filter { data.bossById.containsKey(it.key) && it.value > 0 }
+            .mapValues { it.value.coerceAtLeast(0) }
+        val heldTitle = st.announcedTitle ?: 0
+        val storedTitle = maxOf(heldTitle, HuntRules.titleIndex(killed.size, data.bosses.size))
+        store.saveKilled(killed)
+        store.saveDeaths(deaths)
+        store.saveAnnouncedTitle(storedTitle)
+
+        val settings = backup.settings
+        val navStyle = settings.navStyle
+            ?.let { raw -> NavStyle.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } }
+            ?: st.navStyle
+        val animations = settings.animations ?: st.animations
+        val haptics = settings.haptics ?: st.haptics
+        val hideSlain = settings.hideSlain ?: st.hideSlain
+        val pageSize = settings.pageSize ?: st.foesPageSize
+        if (navStyle != st.navStyle) store.saveNavStyle(navStyle.name)
+        if (animations != st.animations) store.saveAnimations(animations)
+        if (haptics != st.haptics) store.saveHaptics(haptics)
+        if (hideSlain != st.hideSlain) store.saveHideSlain(hideSlain)
+        if (pageSize != st.foesPageSize) store.savePageSize(pageSize)
+
+        _ui.value = st.copy(
+            killed = killed,
+            deaths = deaths,
+            announcedTitle = storedTitle,
+            navStyle = navStyle,
+            animations = animations,
+            haptics = haptics,
+            hideSlain = hideSlain,
+            foesPageSize = pageSize,
+            armPageSize = pageSize,
+            foesPage = 1,
+            armPage = 1,
+            selectedBossId = st.selectedBossId ?: data.bosses.firstOrNull()?.id,
+            overlayBossId = null,
+            overlayItemId = null,
+            toastQueue = st.toastQueue + "Backup imported · ${killed.size} slain · ${deaths.values.sum()} deaths"
+        )
+    }
+
+    fun showToast(message: String) = update { it.copy(toastQueue = it.toastQueue + message) }
 
     fun consumeToast() = update { it.copy(toastQueue = it.toastQueue.drop(1)) }
 }

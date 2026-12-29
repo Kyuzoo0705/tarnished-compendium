@@ -94,7 +94,9 @@ data class GearItem(
     val passive: String = "",
     val location: String = "",
     val negation: List<Double> = emptyList(),
-    val resistances: List<Double> = emptyList()
+    val resistances: List<Double> = emptyList(),
+    val description: String = "",
+    val armorSet: String = ""
 )
 
 data class Armory(
@@ -207,7 +209,9 @@ internal fun JSONObject.toGear(kind: String): GearItem = GearItem(
     passive = optString("pass", ""),
     location = optString("loc", ""),
     negation = optJSONArray("neg")?.doubles() ?: emptyList(),
-    resistances = optJSONArray("res")?.doubles() ?: emptyList()
+    resistances = optJSONArray("res")?.doubles() ?: emptyList(),
+    description = optString("desc", ""),
+    armorSet = optString("set", "")
 )
 
 internal fun JSONObject.toGearList(kind: String): List<GearItem> {

@@ -4,6 +4,7 @@ import com.kyuzoo.tarnishedcompendium.data.Boss
 import com.kyuzoo.tarnishedcompendium.data.BossGuide
 import com.kyuzoo.tarnishedcompendium.data.BossTip
 import com.kyuzoo.tarnishedcompendium.data.GearItem
+import com.kyuzoo.tarnishedcompendium.domain.ArmorGroups
 import com.kyuzoo.tarnishedcompendium.domain.ArmoryFilters
 import com.kyuzoo.tarnishedcompendium.domain.FoeFilters
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
@@ -81,6 +82,64 @@ class FiltersTest {
         assertEquals(listOf("w2"), ArmoryFilters.apply(items, "", "Light Greatswords", "all").map { it.id })
         assertEquals(listOf("w1"), ArmoryFilters.apply(items, "broad", "all", "all").map { it.id })
         assertTrue(ArmoryFilters.apply(items, "missing", "all", "all").isEmpty())
+    }
+
+    @Test
+    fun armorySearchCoversDescriptionLocationAndArmorSet() {
+        val items = listOf(
+            GearItem(
+                id = "a1",
+                kind = "armors",
+                name = "Raging Wolf Helm",
+                category = "Helm",
+                dlc = false,
+                weight = 4.5,
+                location = "Found in Volcano Manor after the first assassination.",
+                description = "A helm worn by a wolf of the manor.",
+                armorSet = "Raging Wolf Set"
+            ),
+            GearItem(
+                id = "a2",
+                kind = "armors",
+                name = "Commoner's Headband",
+                category = "Helm",
+                dlc = false,
+                weight = 1.5,
+                location = "Dropped by wandering nobles.",
+                description = "A simple cloth headband.",
+                armorSet = ""
+            )
+        )
+        assertEquals(listOf("a1"), ArmoryFilters.apply(items, "volcano", "all", "all").map { it.id })
+        assertEquals(listOf("a1"), ArmoryFilters.apply(items, "raging wolf set", "all", "all").map { it.id })
+        assertEquals(listOf("a2"), ArmoryFilters.apply(items, "cloth headband", "all", "all").map { it.id })
+    }
+
+    @Test
+    fun armorGroupsGroupSetsSortedAndIndividualPiecesLast() {
+        fun piece(id: String, set: String = "") = GearItem(
+            id = id,
+            kind = "armors",
+            name = id,
+            category = "Helm",
+            dlc = false,
+            weight = 1.0,
+            armorSet = set
+        )
+        val groups = ArmorGroups.group(
+            listOf(
+                piece("b", "Vagabond Set"),
+                piece("loose1"),
+                piece("a", "Raging Wolf Set"),
+                piece("b2", "Vagabond Set")
+            )
+        )
+        assertEquals(listOf("Raging Wolf Set", "Vagabond Set", ArmorGroups.INDIVIDUAL_GROUP), groups.map { it.name })
+        assertEquals(listOf("b", "b2"), groups[1].pieces.map { it.id })
+        assertEquals(listOf("loose1"), groups[2].pieces.map { it.id })
+        assertTrue(groups[1].isSet)
+        assertTrue(!groups[2].isSet)
+        assertEquals(1, ArmorGroups.group(listOf(piece("only", "Some Set"))).size)
     }
 
     @Test

@@ -190,7 +190,8 @@ private fun FoesListPane(
                 DropdownChoice(
                     label = areaLabel,
                     options = areaOptions,
-                    onSelect = vm::setFoesArea
+                    onSelect = vm::setFoesArea,
+                    selected = state.foesArea
                 )
             }
             Row(
@@ -276,10 +277,12 @@ private fun FoesListPane(
                         regionName = regionNames[boss.region] ?: boss.region,
                         killed = boss.id in state.killed,
                         selected = dualPane && state.selectedBossId == boss.id,
+                        deaths = state.deaths[boss.id] ?: 0,
                         onOpen = {
                             if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
                         },
                         onToggleKilled = { vm.toggleKilled(boss.id) },
+                        onDeathDelta = { delta -> vm.bumpDeaths(boss.id, delta) },
                         modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
                     )
                 }

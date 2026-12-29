@@ -2,9 +2,12 @@ package com.kyuzoo.tarnishedcompendium.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -19,6 +22,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -53,7 +57,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +72,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -75,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import com.kyuzoo.tarnishedcompendium.AppTab
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.NavStyle
@@ -100,13 +108,180 @@ private fun tabSubtitle(tab: AppTab): String = when (tab) {
 fun AppRoot(vm: CompendiumViewModel) {
     val state = vm.ui.value
     val data = state.data
+    var splashDone by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    LaunchedEffect(data != null) {
+        if (data != null && !started) {
+            started = true
+            if (state.animations) {
+                delay(1750)
+                splashDone = true
+            } else {
+                splashDone = true
+            }
+        }
+    }
     when {
         state.loading && data == null -> LoadingScreen()
         data == null -> ErrorScreen(
             message = state.error ?: "Could not load the compendium data.",
             onRetry = vm::load
         )
-        else -> LoadedApp(data = data, state = state, vm = vm)
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            LoadedApp(data = data, state = state, vm = vm)
+            AnimatedVisibility(
+                visible = state.animations && !splashDone,
+                enter = EnterTransition.None,
+                exit = fadeOut(tween(420))
+            ) {
+                SplashScreen(onSkip = { splashDone = true })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SplashScreen(onSkip: () -> Unit) {
+    val reveal = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        reveal.animateTo(1f, tween(1000, easing = FastOutSlowInEasing))
+    }
+    val barFraction by animateFloatAsState(
+        targetValue = reveal.value.coerceIn(0.25f, 1f),
+        animationSpec = tween(500),
+        label = "splashBar"
+    )
+    val ringFraction = reveal.value
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScreenBrush)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onSkip
+            )
+            .semantics {
+                contentDescription = "Tarnished Compendium. Tap to skip intro."
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(360.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Gold.copy(alpha = 0.16f), Gold.copy(alpha = 0.04f), Color.Transparent)
+                    )
+                )
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier.size(170.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Expanding hairline rings as the crest arrives.
+                repeat(2) { ring ->
+                    val offset = ring * 0.18f
+                    val t = ((ringFraction - offset) / (1f - offset)).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .size(112.dp)
+                            .graphicsLayer {
+                                scaleX = 0.72f + t * 0.95f
+                                scaleY = 0.72f + t * 0.95f
+                                alpha = (1f - t) * 0.55f
+                            }
+                            .border(1.dp, Gold.copy(alpha = 0.85f), CircleShape)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(124.dp)
+                        .clip(CircleShape)
+                        .background(GoldSoft.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, GoldLine, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    BrandMark(96.dp)
+                }
+            }
+            Spacer(Modifier.height(26.dp))
+            Text(
+                text = "TARNISHED",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = Cinzel,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 30.sp,
+                    letterSpacing = 4.5.sp
+                ),
+                color = Bone,
+                modifier = Modifier.graphicsLayer {
+                    val t = ((ringFraction - 0.15f) / 0.45f).coerceIn(0f, 1f)
+                    alpha = t
+                    translationY = (1f - t) * 10.dp.toPx()
+                }
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "COMPENDIUM",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 5.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Gold,
+                modifier = Modifier.graphicsLayer {
+                    val t = ((ringFraction - 0.3f) / 0.45f).coerceIn(0f, 1f)
+                    alpha = t
+                }
+            )
+            Spacer(Modifier.height(18.dp))
+            Box(
+                modifier = Modifier
+                    .width(132.dp * barFraction)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, GoldHi, Gold, Color.Transparent)
+                        )
+                    )
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Rise, Tarnished. The Lands Between await.",
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontFamily = CormorantItalic,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp
+                ),
+                color = BoneDim,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    val t = ((ringFraction - 0.45f) / 0.45f).coerceIn(0f, 1f)
+                    alpha = t
+                    translationY = (1f - t) * 8.dp.toPx()
+                }
+            )
+        }
+        Text(
+            text = "TAP TO ENTER",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.sp,
+                letterSpacing = 1.8.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = Ash,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 36.dp)
+                .graphicsLayer {
+                    val t = ((ringFraction - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                    alpha = t * 0.8f
+                }
+        )
     }
 }
 

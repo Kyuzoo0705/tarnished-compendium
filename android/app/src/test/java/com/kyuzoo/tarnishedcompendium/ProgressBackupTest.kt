@@ -1,0 +1,82 @@
+package com.kyuzoo.tarnishedcompendium
+
+import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProgressBackupTest {
+    private val ids = setOf("r001", "r002")
+
+    @Test
+    fun roundTripPreservesKnownProgressAndSettings() {
+        val json = ProgressBackup.encode(
+            killed = setOf("r002"),
+            deaths = mapOf("r001" to 7, "r002" to 0),
+            navStyle = "Rail",
+            animations = false,
+            haptics = true,
+            hideSlain = true,
+            pageSize = 48
+        )
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals(setOf("r002"), decoded.killed)
+        assertEquals(mapOf("r001" to 7), decoded.deaths)
+        assertEquals("Rail", decoded.settings.navStyle)
+        assertEquals(false, decoded.settings.animations)
+        assertEquals(true, decoded.settings.haptics)
+        assertEquals(true, decoded.settings.hideSlain)
+        assertEquals(48, decoded.settings.pageSize)
+    }
+
+    @Test
+    fun decodeIgnoresUnknownBossIdsAndInvalidPageSize() {
+        val json = """
+            {
+              "app": "tarnished-compendium",
+              "version": 1,
+              "killed": ["r001", "ghost", 12],
+              "deaths": {"r001": 3, "ghost": 99, "r002": -4, "bad": "x"},
+              "settings": {"navStyle": "Dock", "pageSize": 7}
+            }
+        """.trimIndent()
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals(setOf("r001"), decoded.killed)
+        assertEquals(mapOf("r001" to 3), decoded.deaths)
+        assertEquals("Dock", decoded.settings.navStyle)
+        assertNull(decoded.settings.pageSize)
+    }
+
+    @Test
+    fun decodeRejectsMalformedOrForeignBackups() {
+        assertTrue(ProgressBackup.decode("", ids).isFailure)
+        assertTrue(ProgressBackup.decode("not json", ids).isFailure)
+        assertTrue(ProgressBackup.decode("""{"app":"other","killed":[]}""", ids).isFailure)
+        assertTrue(
+            ProgressBackup.decode(
+                """{"app":"tarnished-compendium","version":99,"killed":[]}""",
+                ids
+            ).isFailure
+        )
+        assertTrue(
+            ProgressBackup.decode("""{"app":"tarnished-compendium","version":1}""", ids).isFailure
+        )
+        assertTrue(
+            ProgressBackup.decode(
+                """{"app":"tarnished-compendium","version":1,"killed":"nope"}""",
+                ids
+            ).isFailure
+        )
+    }
+
+    @Test
+    fun decodeAllowsExplicitEmptyProgress() {
+        val decoded = ProgressBackup.decode(
+            """{"app":"tarnished-compendium","version":1,"killed":[],"deaths":{}}""",
+            ids
+        ).getOrThrow()
+        assertTrue(decoded.killed.isEmpty())
+        assertTrue(decoded.deaths.isEmpty())
+    }
+}
