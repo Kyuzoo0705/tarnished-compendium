@@ -188,8 +188,7 @@ fun SettingsOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp)
-                .padding(top = 12.dp, bottom = 30.dp)
+                .padding(bottom = 20.dp)
         ) {
             // ---- Navigation ----
             SectionLabel("Navigation")

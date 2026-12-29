@@ -1617,9 +1617,7 @@ fun ItemOverlay(
     ) {
         GearDetail(
             item = item,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp)
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

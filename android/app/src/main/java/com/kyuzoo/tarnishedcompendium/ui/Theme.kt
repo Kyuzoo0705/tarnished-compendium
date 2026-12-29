@@ -17,8 +17,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -186,44 +184,12 @@ fun CompendiumBackground(
             null
         }
     }
-    when (wallpaper) {
-        "erdtree" -> Box(
-            modifier.drawBehind {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF34270F), Color(0xFF17110A), Color(0xFF090705))))
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x66F3DC9B), Color(0x2B7C5E2C), Color.Transparent),
-                        center = Offset(size.width * 0.74f, size.height * 0.12f),
-                        radius = size.maxDimension * 0.85f
-                    )
-                )
-            }
-        )
-        "crimson" -> Box(
-            modifier.drawBehind {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF2B1210), Color(0xFF140B09), Color(0xFF080605))))
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x55D2564A), Color(0x229E2F27), Color.Transparent),
-                        center = Offset(size.width * 0.2f, size.height * 0.85f),
-                        radius = size.maxDimension * 0.95f
-                    )
-                )
-            }
-        )
-        "glintstone" -> Box(
-            modifier.drawBehind {
-                drawRect(Brush.verticalGradient(listOf(Color(0xFF101B2B), Color(0xFF0B111A), Color(0xFF07080B))))
-                drawRect(
-                    Brush.radialGradient(
-                        colors = listOf(Color(0x5588B8E8), Color(0x223B5D86), Color.Transparent),
-                        center = Offset(size.width * 0.82f, size.height * 0.78f),
-                        radius = size.maxDimension * 0.9f
-                    )
-                )
-            }
-        )
-        WallpaperOptions.CUSTOM -> Box(modifier.background(ScreenBrush)) {
+    if (wallpaper in WallpaperOptions.PRESETS) {
+        PresetWallpaper(wallpaper = wallpaper, modifier = modifier)
+        return
+    }
+    Box(modifier = modifier.background(ScreenBrush)) {
+        if (wallpaper == WallpaperOptions.CUSTOM) {
             val bmp = bitmap
             if (bmp != null) {
                 Image(
@@ -235,7 +201,35 @@ fun CompendiumBackground(
             }
             Box(Modifier.fillMaxSize().background(Color(0xA8080605)))
         }
-        else -> Box(modifier.background(ScreenBrush))
+    }
+}
+
+@Composable
+private fun PresetWallpaper(
+    wallpaper: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val path = "wallpapers/$wallpaper.webp"
+    var bitmap by remember(path) { mutableStateOf(AssetImageCache.peek(path)) }
+    LaunchedEffect(path) {
+        if (bitmap == null) bitmap = AssetImageCache.load(context.applicationContext, path)
+    }
+    val fallback = when (wallpaper) {
+        "erdtree" -> Brush.verticalGradient(listOf(Color(0xFF2A2110), Color(0xFF15100A), Color(0xFF090705)))
+        "crimson" -> Brush.verticalGradient(listOf(Color(0xFF24110F), Color(0xFF120B09), Color(0xFF080605)))
+        else -> Brush.verticalGradient(listOf(Color(0xFF101827), Color(0xFF0B111A), Color(0xFF07080B)))
+    }
+    Box(modifier = modifier.background(fallback)) {
+        val bmp = bitmap
+        if (bmp != null) {
+            Image(
+                bitmap = bmp.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
     }
 }
 

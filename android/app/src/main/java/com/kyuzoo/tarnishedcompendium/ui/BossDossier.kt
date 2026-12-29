@@ -166,6 +166,18 @@ fun BossDossier(
                 contentScale = ContentScale.Crop
             )
             Box(Modifier.fillMaxSize().background(HeroScrim))
+            if (killed) {
+                Box(Modifier.fillMaxSize().background(Color(0x33080605)))
+                SlainSeal(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            scaleX = bounce.value
+                            scaleY = bounce.value
+                            translationY = -18.dp.toPx()
+                        }
+                )
+            }
             Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
@@ -396,6 +408,8 @@ fun BossDossier(
                     label = "Status",
                     value = if (killed) "Slain" else "Still standing",
                     valueColor = if (killed) GoldHi else Bone,
+                    valueIcon = if (killed) R.drawable.ic_check else R.drawable.ic_sword,
+                    valueIconTint = if (killed) GoldHi else Ash,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -586,17 +600,44 @@ fun BossDossier(
 }
 
 @Composable
+private fun SlainSeal(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .size(78.dp)
+            .graphicsLayer { rotationZ = -8f }
+            .clip(CircleShape)
+            .background(Ink.copy(alpha = 0.72f), CircleShape)
+            .border(2.dp, GoldHi.copy(alpha = 0.9f), CircleShape)
+            .padding(5.dp)
+            .border(1.dp, Gold.copy(alpha = 0.45f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = GoldHi,
+                modifier = Modifier.size(24.dp)
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "SLAIN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 2.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = GoldHi,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
 private fun StatusStamp(slain: Boolean) {
     val shape = RoundedCornerShape(3.dp)
-    Text(
-        text = if (slain) "SLAIN" else "UNSLAIN",
-        style = MaterialTheme.typography.labelSmall.copy(
-            fontSize = 8.5.sp,
-            letterSpacing = 1.5.sp,
-            fontWeight = FontWeight.SemiBold
-        ),
-        color = if (slain) GoldInk else Ash,
-        maxLines = 1,
+    Row(
         modifier = Modifier
             .clip(shape)
             .then(
@@ -604,8 +645,36 @@ private fun StatusStamp(slain: Boolean) {
                 else Modifier.background(Ink.copy(alpha = 0.58f), shape)
             )
             .border(1.dp, if (slain) GoldHi else Ash.copy(alpha = 0.45f), shape)
-            .padding(horizontal = 9.dp, vertical = 5.dp)
-    )
+            .padding(horizontal = 9.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        if (slain) {
+            Icon(
+                painterResource(R.drawable.ic_check),
+                contentDescription = null,
+                tint = GoldInk,
+                modifier = Modifier.size(11.dp)
+            )
+        } else {
+            Box(
+                Modifier
+                    .size(5.dp)
+                    .graphicsLayer { rotationZ = 45f }
+                    .background(Ash)
+            )
+        }
+        Text(
+            text = if (slain) "SLAIN" else "UNSLAIN",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                letterSpacing = 1.5.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = if (slain) GoldInk else Ash,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -613,7 +682,9 @@ private fun StatCell(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
-    valueColor: Color = Bone
+    valueColor: Color = Bone,
+    valueIcon: Int? = null,
+    valueIconTint: Color = GoldHi
 ) {
     val shape = RoundedCornerShape(5.dp)
     Column(
@@ -625,11 +696,24 @@ private fun StatCell(
     ) {
         SectionLabel(label, color = Ash)
         Spacer(Modifier.height(3.dp))
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
-            color = valueColor
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            if (valueIcon != null) {
+                Icon(
+                    painterResource(valueIcon),
+                    contentDescription = null,
+                    tint = valueIconTint,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = valueColor
+            )
+        }
     }
 }
 
@@ -783,9 +867,7 @@ fun BossOverlay(
             onDeathDelta = onDeathDelta,
             onShowOnMap = onShowOnMap,
             onClose = null,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 14.dp)
+            modifier = Modifier.fillMaxSize()
         )
     }
 }

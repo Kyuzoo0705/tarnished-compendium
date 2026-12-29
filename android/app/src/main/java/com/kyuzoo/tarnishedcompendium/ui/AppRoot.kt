@@ -69,7 +69,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -353,186 +352,117 @@ private fun SlainBanner(
 ) {
     val progress = remember(boss.id) { Animatable(0f) }
     LaunchedEffect(boss.id) {
-        progress.animateTo(1f, tween(1750, easing = LinearEasing))
+        progress.animateTo(1f, tween(2100, easing = LinearEasing))
         onFinished()
     }
-    val widthDp = LocalConfiguration.current.screenWidthDp
-    val kickerSize = (widthDp * 0.046f).coerceIn(17f, 34f).sp
-    val nameSize = (widthDp * 0.024f).coerceIn(17f, 24f).sp
-    val rewardSize = (widthDp * 0.017f).coerceIn(12f, 16f).sp
     val kicker = if (boss.isMain) "Great Enemy Felled" else "Enemy Felled"
     val runes = boss.runes?.takeIf { it > 0 }
 
     Box(
         modifier = modifier
-            .padding(horizontal = 12.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.Center
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        contentAlignment = Alignment.TopCenter
     ) {
-        Box(
+        Row(
             modifier = Modifier
-                .widthIn(max = 760.dp)
+                .widthIn(max = 390.dp)
                 .fillMaxWidth()
-                .graphicsLayer { alpha = bannerAlpha(progress.value) },
-            contentAlignment = Alignment.Center
+                .graphicsLayer {
+                    val t = progress.value
+                    alpha = bannerAlpha(t)
+                    val enter = FastOutSlowInEasing.transform((t / 0.12f).coerceIn(0f, 1f))
+                    val exit = ((t - 0.82f) / 0.18f).coerceIn(0f, 1f)
+                    translationY = (1f - enter) * -14.dp.toPx() + exit * -10.dp.toPx()
+                }
+                .shadow(
+                    elevation = 14.dp,
+                    shape = RoundedCornerShape(12.dp),
+                    clip = false,
+                    ambientColor = Color.Black,
+                    spotColor = Color.Black
+                )
+                .panel(
+                    shape = RoundedCornerShape(12.dp),
+                    background = Brush.verticalGradient(listOf(Color(0xF71E1710), Color(0xF5120E0A))),
+                    borderColor = Gold.copy(alpha = 0.55f)
+                )
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer {
-                        val t = progress.value
-                        val band = FastOutSlowInEasing.transform((t / 0.16f).coerceIn(0f, 1f))
-                        scaleX = 0.72f + 0.28f * band
-                        scaleY = 0.40f + 0.60f * band
-                    }
-                    .drawBehind {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    Color.Transparent,
-                                    Color(0xE60A0806),
-                                    Color(0xF20A0806),
-                                    Color(0xE60A0806),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(Color(0x59842C20), Color.Transparent),
-                                center = Offset(size.width * 0.5f, size.height * 0.5f),
-                                radius = maxOf(size.width * 0.55f, size.height * 0.95f)
-                            )
-                        )
-                        val hairline = Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                GoldHi.copy(alpha = 0.35f),
-                                Color.Transparent
-                            )
-                        )
-                        val hair = 1.dp.toPx()
-                        drawRect(
-                            brush = hairline,
-                            topLeft = Offset(0f, 0f),
-                            size = Size(size.width, hair)
-                        )
-                        drawRect(
-                            brush = hairline,
-                            topLeft = Offset(0f, size.height - hair),
-                            size = Size(size.width, hair)
-                        )
-                    }
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(listOf(Color(0xFF3A2A12), Color(0xFF1B1309))),
+                        CircleShape
+                    )
+                    .border(1.dp, Gold.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center
             ) {
-                BannerRule(progress = { progress.value })
-                Spacer(Modifier.height(12.dp))
+                Icon(
+                    painterResource(R.drawable.ic_skull),
+                    contentDescription = null,
+                    tint = GoldHi,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
                 Text(
                     text = kicker.uppercase(),
-                    style = MaterialTheme.typography.displaySmall.copy(
-                        fontFamily = Cinzel,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = kickerSize,
-                        lineHeight = (kickerSize.value * 1.15f).sp,
-                        letterSpacing = 3.sp
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.7.sp,
+                        fontWeight = FontWeight.Bold
                     ),
-                    color = Color(0xFFF4DCA0),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.graphicsLayer {
-                        val t = progress.value
-                        val k = FastOutSlowInEasing.transform((t / 0.20f).coerceIn(0f, 1f))
-                        alpha = k
-                        translationY = (1f - k) * 10.dp.toPx()
-                        scaleX = 0.95f + 0.05f * k
-                        scaleY = 0.95f + 0.05f * k
-                    }
+                    color = Gold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(8.dp))
                 Text(
                     text = boss.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = CormorantItalic,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = Cinzel,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = nameSize,
-                        lineHeight = (nameSize.value * 1.3f).sp,
-                        letterSpacing = 0.5.sp
+                        fontSize = 14.5.sp,
+                        lineHeight = 18.sp
                     ),
-                    color = BoneDim,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.graphicsLayer {
-                        val t = progress.value
-                        val n = FastOutSlowInEasing.transform(((t - 0.14f) / 0.16f).coerceIn(0f, 1f))
-                        alpha = n
-                        translationY = (1f - n) * 6.dp.toPx()
-                    }
+                    color = Bone,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (runes != null) {
-                    Spacer(Modifier.height(7.dp))
+            }
+            if (runes != null) {
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "+${formatNumber(runes)} RUNES",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = Jost,
+                        text = "+${formatNumber(runes)}",
+                        style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = rewardSize,
-                            lineHeight = (rewardSize.value * 1.2f).sp,
-                            letterSpacing = 1.8.sp
+                            fontSize = 13.sp,
+                            lineHeight = 16.sp
                         ),
                         color = GoldHi,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.graphicsLayer {
-                            val t = progress.value
-                            val r = FastOutSlowInEasing.transform(((t - 0.14f) / 0.16f).coerceIn(0f, 1f))
-                            alpha = r
-                            translationY = (1f - r) * 6.dp.toPx()
-                        }
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "RUNES",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            letterSpacing = 1.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Ash,
+                        maxLines = 1
                     )
                 }
-                Spacer(Modifier.height(12.dp))
-                BannerRule(progress = { progress.value })
             }
         }
-    }
-}
-
-@Composable
-private fun BannerRule(
-    progress: () -> Float,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .widthIn(max = 300.dp)
-            .fillMaxWidth(0.72f)
-            .height(7.dp)
-            .graphicsLayer {
-                val t = progress()
-                val r = FastOutSlowInEasing.transform((t / 0.22f).coerceIn(0f, 1f))
-                scaleX = r
-                alpha = (t / 0.10f).coerceIn(0f, 1f) * r
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color.Transparent, GoldHi.copy(alpha = 0.7f), Color.Transparent)
-                    )
-                )
-        )
-        Box(
-            modifier = Modifier
-                .size(5.dp)
-                .graphicsLayer { rotationZ = 45f }
-                .background(GoldHi)
-        )
     }
 }
 

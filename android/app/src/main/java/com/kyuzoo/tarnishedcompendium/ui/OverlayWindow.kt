@@ -53,24 +53,24 @@ fun OverlayWindow(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 22.dp, vertical = 26.dp),
+            .padding(horizontal = 26.dp, vertical = 30.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = modifier
-                .widthIn(max = 520.dp)
-                .heightIn(max = 720.dp)
+                .widthIn(max = 460.dp)
+                .heightIn(max = 660.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(0.9f)
+                .fillMaxHeight(0.86f)
                 .shadow(
-                    elevation = 28.dp,
-                    shape = RoundedCornerShape(18.dp),
+                    elevation = 24.dp,
+                    shape = RoundedCornerShape(16.dp),
                     clip = false,
                     ambientColor = Color.Black,
                     spotColor = Color.Black
                 )
                 .panel(
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(16.dp),
                     background = Brush.verticalGradient(listOf(Color(0xFF1C1510), Color(0xFF0D0A07))),
                     borderColor = GoldLine
                 )
@@ -110,7 +110,10 @@ fun OverlayWindow(
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
             Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 content = content
             )
         }
