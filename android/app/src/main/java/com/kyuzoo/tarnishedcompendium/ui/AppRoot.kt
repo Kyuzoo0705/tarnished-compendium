@@ -2,6 +2,7 @@ package com.kyuzoo.tarnishedcompendium.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,12 +19,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -34,12 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -54,6 +60,13 @@ private fun tabIcon(tab: AppTab): Int = when (tab) {
     AppTab.Atlas -> R.drawable.ic_map
     AppTab.Armory -> R.drawable.ic_armory
     AppTab.Hunt -> R.drawable.ic_hunt
+}
+
+private fun tabSubtitle(tab: AppTab): String = when (tab) {
+    AppTab.Foes -> "The ledger"
+    AppTab.Atlas -> "Charted lands"
+    AppTab.Armory -> "The arsenal"
+    AppTab.Hunt -> "Your tally"
 }
 
 @Composable
@@ -73,11 +86,18 @@ fun AppRoot(vm: CompendiumViewModel) {
 @Composable
 private fun LoadingScreen() {
     Box(
-        modifier = Modifier.fillMaxSize().background(Coal),
+        modifier = Modifier.fillMaxSize().background(ScreenBrush),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(color = Gold, trackColor = GoldSoft)
+            BrandMark(48.dp)
+            Spacer(Modifier.height(16.dp))
+            CircularProgressIndicator(
+                color = GoldHi,
+                trackColor = GoldSoft,
+                strokeWidth = 3.dp,
+                modifier = Modifier.size(34.dp)
+            )
             Spacer(Modifier.height(14.dp))
             Text(
                 text = "Opening the compendium…",
@@ -93,30 +113,39 @@ private fun ErrorScreen(message: String, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Coal)
+            .background(ScreenBrush)
             .padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_skull),
-            contentDescription = null,
-            tint = CrimsonHi,
-            modifier = Modifier.size(52.dp)
-        )
-        Spacer(Modifier.height(14.dp))
+        Box(
+            modifier = Modifier
+                .size(68.dp)
+                .clip(CircleShape)
+                .background(Panel, CircleShape)
+                .border(1.dp, LineSoft, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_skull),
+                contentDescription = null,
+                tint = CrimsonHi,
+                modifier = Modifier.size(32.dp)
+            )
+        }
+        Spacer(Modifier.height(16.dp))
         Text("The Grace went dark", style = MaterialTheme.typography.headlineSmall, color = Bone)
         Spacer(Modifier.height(8.dp))
         Text(
             text = message,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = Ash,
             textAlign = TextAlign.Center
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(20.dp))
         Button(
             onClick = onRetry,
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(8.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Ink),
             modifier = Modifier.height(48.dp)
         ) {
@@ -155,21 +184,30 @@ private fun LoadedApp(
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(Coal)) {
+    Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
         if (rail) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Rail(
                     current = state.tab,
-                    onSelect = vm::setTab
+                    onSelect = vm::setTab,
+                    killed = state.killed.size,
+                    total = data.bosses.size
                 )
-                Box(
+                Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .statusBarsPadding()
                         .navigationBarsPadding()
                 ) {
-                    TabContent(data, state, vm, dualPane)
+                    AppTopBar(
+                        tab = state.tab,
+                        killed = state.killed.size,
+                        total = data.bosses.size
+                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        TabContent(data, state, vm, dualPane)
+                    }
                 }
             }
         } else {
@@ -178,6 +216,11 @@ private fun LoadedApp(
                     .fillMaxSize()
                     .statusBarsPadding()
             ) {
+                AppTopBar(
+                    tab = state.tab,
+                    killed = state.killed.size,
+                    total = data.bosses.size
+                )
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     TabContent(data, state, vm, dualPane = false)
                 }
@@ -192,7 +235,15 @@ private fun LoadedApp(
                 .padding(start = 16.dp, end = 16.dp, bottom = if (rail) 16.dp else 84.dp)
                 .navigationBarsPadding()
                 .widthIn(max = 560.dp)
-        )
+        ) { snackbarData ->
+            Snackbar(
+                snackbarData = snackbarData,
+                modifier = Modifier.border(1.dp, GoldLine, RoundedCornerShape(8.dp)),
+                shape = RoundedCornerShape(8.dp),
+                containerColor = Umber,
+                contentColor = Bone
+            )
+        }
     }
 
     val overlayBoss = state.overlayBossId?.let { data.bossById[it] }
@@ -218,6 +269,78 @@ private fun LoadedApp(
 }
 
 @Composable
+private fun AppTopBar(tab: AppTab, killed: Int, total: Int) {
+    val progress = if (total > 0) killed.toFloat() / total else 0f
+    Column(modifier = Modifier.fillMaxWidth().background(Color(0xF50C0907))) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                BrandMark(34.dp)
+                Column {
+                    Text(
+                        text = "TARNISHED",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = Cinzel,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = Bone,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "COMPENDIUM",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 7.5.sp,
+                            letterSpacing = 2.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = Gold,
+                        maxLines = 1
+                    )
+                }
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    text = tab.label.uppercase(),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 14.sp,
+                        letterSpacing = 1.4.sp
+                    ),
+                    color = Bone,
+                    maxLines = 1
+                )
+                Text(
+                    text = tabSubtitle(tab).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.5.sp,
+                        letterSpacing = 1.4.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Gold,
+                    maxLines = 1
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            ProgressRing(
+                progress = progress,
+                size = 36.dp,
+                strokeWidth = 2.5.dp
+            )
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+    }
+}
+
+@Composable
 private fun TabContent(
     data: CompendiumData,
     state: UiState,
@@ -233,110 +356,178 @@ private fun TabContent(
 }
 
 @Composable
-private fun Rail(current: AppTab, onSelect: (AppTab) -> Unit) {
-    Column(
-        modifier = Modifier
-            .width(88.dp)
-            .fillMaxHeight()
-            .background(Charcoal)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_hunt),
-            contentDescription = null,
-            tint = GoldHi,
-            modifier = Modifier.size(28.dp)
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = "COMPENDIUM",
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 1.1.sp),
-            color = Gold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(Modifier.height(16.dp))
-        AppTab.entries.forEach { tab ->
-            val isSelected = tab == current
-            Column(
-                modifier = Modifier
-                    .padding(vertical = 4.dp)
-                    .width(72.dp)
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(if (isSelected) GoldSoft else androidx.compose.ui.graphics.Color.Transparent)
-                    .semantics {
-                        selected = isSelected
-                        role = Role.Tab
+private fun Rail(
+    current: AppTab,
+    onSelect: (AppTab) -> Unit,
+    killed: Int,
+    total: Int
+) {
+    Row(Modifier.fillMaxHeight()) {
+        Column(
+            modifier = Modifier
+                .width(92.dp)
+                .fillMaxHeight()
+                .background(Color(0xFF0C0907))
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            BrandMark(42.dp)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "COMPENDIUM",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 7.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Gold,
+                maxLines = 1
+            )
+            Spacer(Modifier.height(16.dp))
+            AppTab.entries.forEach { tab ->
+                val isSelected = tab == current
+                val shape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .padding(vertical = 3.dp)
+                        .width(76.dp)
+                        .height(64.dp)
+                        .clip(shape)
+                        .then(
+                            if (isSelected) {
+                                Modifier.background(GoldGradSoft, shape).border(1.dp, GoldLine, shape)
+                            } else {
+                                Modifier
+                            }
+                        )
+                        .semantics {
+                            selected = isSelected
+                            role = Role.Tab
+                        }
+                        .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) }
+                ) {
+                    if (isSelected) {
+                        Box(
+                            Modifier
+                                .align(Alignment.CenterStart)
+                                .width(2.dp)
+                                .height(22.dp)
+                                .background(GoldHi)
+                        )
                     }
-                    .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                Icon(
-                    painter = painterResource(tabIcon(tab)),
-                    contentDescription = null,
-                    tint = if (isSelected) GoldHi else Ash,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = tab.label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isSelected) GoldHi else Ash
-                )
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(tabIcon(tab)),
+                            contentDescription = null,
+                            tint = if (isSelected) GoldHi else Ash,
+                            modifier = Modifier.size(21.dp)
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 8.5.sp,
+                                letterSpacing = 1.2.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) GoldHi else Ash
+                        )
+                    }
+                }
             }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = if (total > 0) "$killed / $total" else "$killed",
+                style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp),
+                color = GoldHi
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "SLAIN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 7.5.sp,
+                    letterSpacing = 1.6.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Ash
+            )
         }
+        Box(Modifier.width(1.dp).fillMaxHeight().background(LineSoft))
     }
 }
 
 @Composable
 private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Charcoal)
+            .background(Color(0xFF0C0907))
             .navigationBarsPadding()
-            .height(64.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        AppTab.entries.forEach { tab ->
-            val isSelected = tab == current
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .semantics {
-                        selected = isSelected
-                        role = Role.Tab
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, Gold.copy(alpha = 0.45f), Color.Transparent)
+                    )
+                )
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            AppTab.entries.forEach { tab ->
+                val isSelected = tab == current
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .semantics {
+                            selected = isSelected
+                            role = Role.Tab
+                        }
+                        .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (isSelected) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopCenter)
+                                .width(26.dp)
+                                .height(2.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, GoldHi, Color.Transparent)
+                                    )
+                                )
+                        )
                     }
-                    .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
-                contentAlignment = Alignment.Center
-            ) {
-                if (isSelected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .width(32.dp)
-                            .height(2.dp)
-                            .background(Gold)
-                    )
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(
-                        painter = painterResource(tabIcon(tab)),
-                        contentDescription = null,
-                        tint = if (isSelected) GoldHi else Ash,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(Modifier.height(3.dp))
-                    Text(
-                        text = tab.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) GoldHi else Ash
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            painter = painterResource(tabIcon(tab)),
+                            contentDescription = null,
+                            tint = if (isSelected) GoldHi else Ash,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.sp,
+                                letterSpacing = 1.3.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (isSelected) GoldHi else Ash
+                        )
+                    }
                 }
             }
         }

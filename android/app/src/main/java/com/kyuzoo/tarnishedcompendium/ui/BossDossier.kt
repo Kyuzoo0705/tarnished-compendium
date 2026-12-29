@@ -3,13 +3,17 @@ package com.kyuzoo.tarnishedcompendium.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,28 +28,54 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.data.Boss
+
+private val HeroScrim = Brush.verticalGradient(
+    0f to Ink.copy(alpha = 0.32f),
+    0.45f to Ink.copy(alpha = 0.56f),
+    1f to Ink.copy(alpha = 0.94f)
+)
+private val RouteBrush = Brush.horizontalGradient(
+    listOf(Gold.copy(alpha = 0.10f), Gold.copy(alpha = 0.02f))
+)
+
+private fun guideSteps(text: String): List<String> {
+    val trimmed = text.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    val lines = trimmed.split(Regex("\\n+")).map { it.trim() }.filter { it.isNotEmpty() }
+    if (lines.size > 1) return lines
+    val sentences = Regex("[^.!?]+[.!?]+(?:\\s|$)|[^.!?]+$")
+        .findAll(trimmed)
+        .map { it.value.trim() }
+        .filter { it.isNotEmpty() }
+        .toList()
+    if (sentences.size <= 2) return listOf(trimmed)
+    return sentences.chunked(2).map { it.joinToString(" ") }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -67,194 +97,400 @@ fun BossDossier(
             .verticalScroll(rememberScrollState())
             .padding(bottom = 28.dp)
     ) {
-        if (onClose != null) {
+        // Hero banner: artwork, scrim, identity.
+        val heroShape = RoundedCornerShape(10.dp)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 10f)
+                .clip(heroShape)
+                .border(1.dp, GoldLine, heroShape)
+        ) {
+            AssetImage(
+                path = "bosses/${boss.id}.webp",
+                contentDescription = "Artwork of ${boss.name}",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(Modifier.fillMaxSize().background(HeroScrim))
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .fillMaxWidth()
+                    .padding(start = 8.dp, end = 12.dp, top = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SectionLabel("Dossier", Modifier.weight(1f))
-                IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        painterResource(R.drawable.ic_x),
-                        contentDescription = "Close dossier",
-                        tint = BoneDim
+                if (onClose != null) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClickLabel = "Close dossier", onClick = onClose),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(Ink.copy(alpha = 0.62f), CircleShape)
+                                .border(1.dp, Gold.copy(alpha = 0.34f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_chev_left),
+                                contentDescription = null,
+                                tint = Bone,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                } else {
+                    SectionLabel("Dossier", Modifier.padding(start = 4.dp))
+                }
+                Spacer(Modifier.weight(1f))
+                StatusStamp(killed)
+            }
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 14.dp, bottom = 12.dp, top = 52.dp)
+            ) {
+                Text(
+                    text = "${regionName.uppercase()} · ${boss.type.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        letterSpacing = 1.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Gold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = boss.name,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontSize = 23.sp,
+                        lineHeight = 27.sp
+                    ),
+                    color = Color(0xFFF6ECD8),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(7.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TagBadge(
+                        text = if (boss.isMain) "Main boss" else "Field boss",
+                        contentColor = if (boss.isMain) GoldInk else BoneDim,
+                        background = if (boss.isMain) Gold else Ink.copy(alpha = 0.58f),
+                        borderColor = if (boss.isMain) GoldHi else Ash.copy(alpha = 0.45f)
+                    )
+                    if (boss.isDlc) {
+                        TagBadge(
+                            text = "DLC",
+                            contentColor = DlcInk,
+                            background = DlcSoft,
+                            borderColor = Crimson.copy(alpha = 0.55f)
+                        )
+                    }
+                    if (boss.tags.any { it == "evergaol" }) {
+                        TagBadge(
+                            text = "Evergaol",
+                            contentColor = BoneDim,
+                            background = Ink.copy(alpha = 0.58f),
+                            borderColor = Ash.copy(alpha = 0.45f)
+                        )
+                    }
+                    DifficultyPips(boss.diff)
+                    Text(
+                        text = "${boss.diff} / 5",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = BoneDim,
+                        maxLines = 1
                     )
                 }
             }
-            Spacer(Modifier.height(4.dp))
-        } else {
-            Spacer(Modifier.height(14.dp))
         }
 
-        AssetImage(
-            path = "bosses/${boss.id}.webp",
-            contentDescription = "Artwork of ${boss.name}",
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, GoldLine, RoundedCornerShape(14.dp))
-        )
         Spacer(Modifier.height(12.dp))
 
+        // Actions: primary kill toggle + deaths stepper.
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val kicker = buildString {
-                append("№ ")
-                append(boss.n.toString().padStart(3, '0'))
-                append(" · ")
-                append(boss.type)
-                if (boss.isMain) {
-                    append(" · Main boss")
-                } else if (boss.type != "Miniboss") {
-                    append(" · Mini-boss")
-                }
+            val actionShape = RoundedCornerShape(8.dp)
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(52.dp)
+                    .clip(actionShape)
+                    .then(
+                        if (killed) Modifier.background(GoldSoft, actionShape)
+                        else Modifier.background(GoldGrad, actionShape)
+                    )
+                    .border(1.dp, if (killed) Gold.copy(alpha = 0.5f) else GoldHi, actionShape)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (killed) "Mark as not slain" else "Mark as slain",
+                        onClick = onToggleKilled
+                    ),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                    contentDescription = null,
+                    tint = if (killed) GoldHi else GoldInk,
+                    modifier = Modifier.size(17.dp)
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(
+                    text = if (killed) "Slain" else "Mark slain",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 11.5.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (killed) GoldHi else GoldInk,
+                    maxLines = 1
+                )
             }
-            Text(
-                text = kicker,
-                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.1.sp),
-                color = Ash,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            if (boss.isDlc) TagBadge("DLC")
+            DeathsControl(deaths = deaths, onDelta = onDeathDelta)
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            text = boss.name,
-            style = MaterialTheme.typography.headlineMedium,
-            color = Bone
-        )
-        Spacer(Modifier.height(3.dp))
-        Text(
-            text = "${boss.location} — $regionName",
-            style = MaterialTheme.typography.bodyMedium,
-            color = Ash
-        )
-        Spacer(Modifier.height(14.dp))
-
-        Button(
-            onClick = onToggleKilled,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (killed) Umber2 else Gold,
-                contentColor = if (killed) Bone else Ink
-            )
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_check),
-                contentDescription = null,
-                modifier = Modifier.size(18.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = if (killed) "Mark as not slain" else "Mark as slain",
-                style = MaterialTheme.typography.titleSmall
-            )
-        }
-        Spacer(Modifier.height(10.dp))
-        DeathsControl(
-            deaths = deaths,
-            onDelta = onDeathDelta,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(8.dp))
         OutlinedButton(
             onClick = onShowOnMap,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-            shape = RoundedCornerShape(24.dp),
-            border = BorderStroke(1.dp, GoldLine),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi)
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, Gold.copy(alpha = 0.3f)),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = BoneDim)
         ) {
             Icon(
                 painterResource(R.drawable.ic_pin),
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                tint = Gold,
+                modifier = Modifier.size(16.dp)
             )
-            Spacer(Modifier.width(6.dp))
-            Text("Show on map", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.width(7.dp))
+            Text(
+                text = "Show on map",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 11.5.sp,
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            )
         }
-        Spacer(Modifier.height(16.dp))
 
-        Surface(
-            color = Umber,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.65f)),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+        Spacer(Modifier.height(12.dp))
+
+        // Fact grid.
+        Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            StatCell(
+                label = "Location",
+                value = "${boss.location}  ·  $regionName",
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                StatCell(
+                    label = "Runes",
+                    value = runesLabel(boss.runes),
+                    valueColor = if (boss.runes != null && boss.runes > 0) GoldHi else Bone,
+                    modifier = Modifier.weight(1f)
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Panel.copy(alpha = 0.72f), RoundedCornerShape(5.dp))
+                        .border(1.dp, LineSoft, RoundedCornerShape(5.dp))
+                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    SectionLabel("Difficulty", color = Ash)
+                    Spacer(Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DifficultyPips(boss.diff)
+                        Text(
+                            text = "${boss.diff} / 5",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            color = Bone
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                StatCell(label = "Type", value = boss.type, modifier = Modifier.weight(1f))
+                StatCell(
+                    label = "Status",
+                    value = if (killed) "Slain" else "Still standing",
+                    valueColor = if (killed) GoldHi else Bone,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                StatCell(
+                    label = "Area map",
+                    value = "${romanTab(boss.tab)} · $tabName",
+                    modifier = Modifier.weight(1f)
+                )
+                StatCell(
+                    label = "Progression",
+                    value = "#${boss.order} of $totalBosses in story order",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (boss.route.isNotBlank()) {
+            RouteCard(boss.route)
+        }
+
+        if (boss.guide.prep.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            InfoCard("Preparation", R.drawable.ic_shield, boss.guide.prep)
+        }
+
+        val steps = guideSteps(boss.guide.kill)
+        if (steps.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FactCell("Location", boss.location, Modifier.weight(1f))
-                    FactCell("Region", regionName, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FactCell("Area map", "${romanTab(boss.tab)} · $tabName", Modifier.weight(1f))
-                    FactCell("Type", boss.type, Modifier.weight(1f))
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Column(Modifier.weight(1f)) {
-                        SectionLabel("Difficulty")
-                        Spacer(Modifier.height(5.dp))
+                Icon(
+                    painterResource(R.drawable.ic_sword),
+                    contentDescription = null,
+                    tint = Gold,
+                    modifier = Modifier.size(14.dp)
+                )
+                SectionLabel("The fight")
+            }
+            Spacer(Modifier.height(7.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                steps.forEachIndexed { index, step ->
+                    val shape = RoundedCornerShape(6.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(shape)
+                            .background(Panel.copy(alpha = 0.66f), shape)
+                            .border(1.dp, LineSoft, shape)
+                            .padding(horizontal = 11.dp, vertical = 10.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
                         ) {
-                            DifficultyPips(boss.diff)
-                            Text(
-                                "${boss.diff} of 5",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Bone
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .rotate(45f)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(GoldGrad, RoundedCornerShape(2.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = (index + 1).toString(),
+                                    modifier = Modifier.rotate(-45f),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 0.sp
+                                    ),
+                                    color = GoldInk
+                                )
+                            }
+                            SectionLabel(if (steps.size > 1) "Step ${index + 1}" else "The gameplan")
                         }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = step,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 13.sp,
+                                lineHeight = 20.5.sp
+                            ),
+                            color = BoneDim
+                        )
                     }
-                    FactCell(
-                        label = "Runes",
-                        value = runesLabel(boss.runes),
-                        modifier = Modifier.weight(1f),
-                        valueColor = if (boss.runes != null && boss.runes > 0) GoldHi else Ash
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FactCell("Progression", "#${boss.order} of $totalBosses in story order", Modifier.weight(1f))
-                    FactCell(
-                        label = "Status",
-                        value = if (killed) "Slain" else "Still standing",
-                        modifier = Modifier.weight(1f),
-                        valueColor = if (killed) CrimsonHi else Bone
-                    )
                 }
             }
         }
 
+        if (boss.tip.note.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            InfoCard("Tarnished note", R.drawable.ic_weak, boss.tip.note)
+        }
+
+        val hasCombos = boss.tip.deals.isNotEmpty() || boss.tip.weak.isNotEmpty() || boss.tip.resist.isNotEmpty()
+        if (hasCombos) {
+            Spacer(Modifier.height(12.dp))
+            SectionLabel("Damage profile")
+            Spacer(Modifier.height(7.dp))
+            val shape = RoundedCornerShape(6.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(Panel.copy(alpha = 0.66f), shape)
+                    .border(1.dp, LineSoft, shape)
+                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DamageRow("Deals", boss.tip.deals, CrimsonSoft, CrimsonInk)
+                DamageRow("Weak to", boss.tip.weak, SageSoft, SageInk)
+                DamageRow("Resists", boss.tip.resist, GoldSoft, GoldHi)
+            }
+        }
+
         if (boss.loreDesc.isNotBlank()) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Text(
                 text = boss.loreDesc,
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontFamily = Cormorant,
-                    fontSize = 20.sp,
-                    lineHeight = 28.sp
+                    fontSize = 19.sp,
+                    lineHeight = 27.sp
                 ),
                 color = BoneDim
             )
         }
 
         if (boss.lore.isNotBlank()) {
-            Spacer(Modifier.height(16.dp))
-            Text("Lore", style = MaterialTheme.typography.titleLarge, color = GoldHi)
+            Spacer(Modifier.height(14.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_tomb),
+                    contentDescription = null,
+                    tint = Gold,
+                    modifier = Modifier.size(14.dp)
+                )
+                SectionLabel("Lore")
+            }
             Spacer(Modifier.height(6.dp))
             boss.lore.split(Regex("\\n\\s*\\n")).filter { it.isNotBlank() }.forEach { paragraph ->
                 Text(
                     text = paragraph.trim(),
                     style = MaterialTheme.typography.bodyLarge.copy(
                         fontFamily = CormorantItalic,
-                        fontSize = 20.sp,
-                        lineHeight = 28.sp
+                        fontSize = 19.sp,
+                        lineHeight = 27.sp
                     ),
                     color = Parch,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -262,64 +498,26 @@ fun BossDossier(
             }
         }
 
-        val hasCombos = boss.tip.deals.isNotEmpty() || boss.tip.weak.isNotEmpty() || boss.tip.resist.isNotEmpty()
-        if (hasCombos) {
-            Spacer(Modifier.height(8.dp))
-            SectionLabel("Combat profile")
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                color = Umber,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ComboGroup("Deals", boss.tip.deals, CrimsonSoft, CrimsonInk, R.drawable.ic_sword)
-                    ComboGroup("Weak to", boss.tip.weak, GoldSoft, GoldHi, R.drawable.ic_weak)
-                    ComboGroup("Resists", boss.tip.resist, Umber2, BoneDim, R.drawable.ic_shield)
-                }
-            }
-        }
-
-        if (boss.route.isNotBlank()) {
-            Spacer(Modifier.height(14.dp))
-            InfoCard("How to get there", R.drawable.ic_pin, boss.route)
-        }
-        if (boss.tip.note.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            InfoCard("Tactics", R.drawable.ic_sword, boss.tip.note)
-        }
-        if (boss.guide.prep.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            InfoCard("Preparation", R.drawable.ic_shield, boss.guide.prep)
-        }
-        if (boss.guide.kill.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            InfoCard("How to kill", R.drawable.ic_skull, boss.guide.kill)
-        }
-
         val tags = boss.tags.filter { it != "dlc" }
         if (tags.isNotEmpty()) {
-            Spacer(Modifier.height(14.dp))
-            SectionLabel("Tags")
             Spacer(Modifier.height(8.dp))
+            SectionLabel("Tags")
+            Spacer(Modifier.height(7.dp))
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 tags.forEach { tag ->
+                    val shape = RoundedCornerShape(4.dp)
                     Text(
                         text = tag,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                         color = BoneDim,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Umber)
-                            .border(1.dp, GoldLine, RoundedCornerShape(16.dp))
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .clip(shape)
+                            .background(Panel, shape)
+                            .border(1.dp, LineSoft, shape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
                     )
                 }
             }
@@ -328,18 +526,48 @@ fun BossDossier(
 }
 
 @Composable
-private fun FactCell(
+private fun StatusStamp(slain: Boolean) {
+    val shape = RoundedCornerShape(3.dp)
+    Text(
+        text = if (slain) "SLAIN" else "UNSLAIN",
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 8.5.sp,
+            letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = if (slain) GoldInk else Ash,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .then(
+                if (slain) Modifier.background(GoldGrad, shape)
+                else Modifier.background(Ink.copy(alpha = 0.58f), shape)
+            )
+            .border(1.dp, if (slain) GoldHi else Ash.copy(alpha = 0.45f), shape)
+            .padding(horizontal = 9.dp, vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun StatCell(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
     valueColor: Color = Bone
 ) {
-    Column(modifier) {
-        SectionLabel(label)
+    val shape = RoundedCornerShape(5.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Panel.copy(alpha = 0.72f), shape)
+            .border(1.dp, LineSoft, shape)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        SectionLabel(label, color = Ash)
         Spacer(Modifier.height(3.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 18.sp),
             color = valueColor
         )
     }
@@ -351,24 +579,15 @@ private fun DeathsControl(
     onDelta: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(8.dp)
     Row(
         modifier = modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(24.dp))
-            .background(Umber)
-            .border(1.dp, GoldLine, RoundedCornerShape(24.dp))
-            .padding(start = 12.dp),
+            .height(52.dp)
+            .clip(shape)
+            .background(Ink, shape)
+            .border(1.dp, LineSoft, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            painterResource(R.drawable.ic_tomb),
-            contentDescription = null,
-            tint = Ash,
-            modifier = Modifier.size(16.dp)
-        )
-        Spacer(Modifier.width(6.dp))
-        Text("Deaths", style = MaterialTheme.typography.labelMedium, color = Ash)
-        Spacer(Modifier.weight(1f))
         IconButton(
             onClick = { onDelta(-1) },
             enabled = deaths > 0,
@@ -377,16 +596,34 @@ private fun DeathsControl(
             Icon(
                 painterResource(R.drawable.ic_minus),
                 contentDescription = "Remove one death",
-                tint = if (deaths > 0) BoneDim else GoldLine
+                tint = if (deaths > 0) BoneDim else GoldLine,
+                modifier = Modifier.size(18.dp)
             )
         }
-        Text(
-            text = deaths.toString(),
-            style = MaterialTheme.typography.titleMedium,
-            color = Bone,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.widthIn(min = 24.dp)
-        )
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.widthIn(min = 36.dp)
+        ) {
+            Text(
+                text = deaths.toString(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.sp,
+                    lineHeight = 17.sp
+                ),
+                color = Bone,
+                maxLines = 1
+            )
+            Text(
+                text = "DEATHS",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 7.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Ash,
+                maxLines = 1
+            )
+        }
         IconButton(
             onClick = { onDelta(1) },
             modifier = Modifier.size(48.dp)
@@ -394,73 +631,121 @@ private fun DeathsControl(
             Icon(
                 painterResource(R.drawable.ic_plus),
                 contentDescription = "Add one death",
-                tint = GoldHi
+                tint = GoldHi,
+                modifier = Modifier.size(18.dp)
             )
         }
-        Spacer(Modifier.width(4.dp))
+    }
+}
+
+@Composable
+private fun RouteCard(text: String) {
+    val shape = RoundedCornerShape(5.dp)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(RouteBrush, shape)
+            .border(1.dp, LineSoft, shape)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+        ) {
+            Box(Modifier.width(2.dp).fillMaxHeight().background(Gold))
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 11.dp, end = 12.dp, top = 10.dp, bottom = 11.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_pin),
+                        contentDescription = null,
+                        tint = Gold,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    SectionLabel("How to reach")
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 20.sp
+                    ),
+                    color = BoneDim
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun InfoCard(title: String, iconRes: Int, text: String) {
-    Surface(
-        color = Umber,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.55f)),
-        modifier = Modifier.fillMaxWidth()
+    val shape = RoundedCornerShape(6.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Panel.copy(alpha = 0.66f), shape)
+            .border(1.dp, LineSoft, shape)
+            .padding(horizontal = 11.dp, vertical = 10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    painterResource(iconRes),
-                    contentDescription = null,
-                    tint = Gold,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(title, style = MaterialTheme.typography.titleMedium, color = GoldHi)
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = BoneDim,
-                lineHeight = 21.sp
+            Icon(
+                painterResource(iconRes),
+                contentDescription = null,
+                tint = Gold,
+                modifier = Modifier.size(14.dp)
             )
+            SectionLabel(title)
         }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.sp,
+                lineHeight = 20.sp
+            ),
+            color = BoneDim
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ComboGroup(
+private fun DamageRow(
     title: String,
     items: List<String>,
     container: Color,
-    content: Color,
-    iconRes: Int
+    content: Color
 ) {
     if (items.isEmpty()) return
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                tint = content,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(title, style = MaterialTheme.typography.labelMedium, color = Ash)
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = title.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = Ash,
+            maxLines = 1,
+            modifier = Modifier.width(62.dp).padding(top = 4.dp)
+        )
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             items.forEach { item ->
                 DamageChip(label = item, container = container, content = content)
@@ -482,6 +767,7 @@ fun BossOverlay(
     onShowOnMap: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val wide = LocalConfiguration.current.screenWidthDp >= 720
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(
@@ -489,44 +775,14 @@ fun BossOverlay(
             decorFitsSystemWindows = false
         )
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Coal) {
+        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .navigationBarsPadding(),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            painterResource(R.drawable.ic_chev_left),
-                            contentDescription = "Close dossier",
-                            tint = Bone
-                        )
-                    }
-                    Text(
-                        text = "Dossier",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Bone,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.weight(1f))
-                    if (killed) {
-                        TagBadge(
-                            text = "Slain",
-                            contentColor = CrimsonInk,
-                            background = CrimsonSoft,
-                            borderColor = Crimson.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(end = 12.dp)
-                        )
-                    }
-                }
                 BossDossier(
                     boss = boss,
                     regionName = regionName,
@@ -537,8 +793,10 @@ fun BossOverlay(
                     onToggleKilled = onToggleKilled,
                     onDeathDelta = onDeathDelta,
                     onShowOnMap = onShowOnMap,
+                    onClose = onDismiss,
                     modifier = Modifier
                         .weight(1f)
+                        .widthIn(max = if (wide) 720.dp else 2000.dp)
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                 )

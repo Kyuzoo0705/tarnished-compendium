@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,17 +22,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
@@ -107,14 +110,14 @@ fun ArmoryScreen(
                 dualPane = true,
                 modifier = Modifier.weight(0.54f).fillMaxHeight()
             )
-            Box(Modifier.width(1.dp).fillMaxHeight().background(GoldLine))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(LineSoft))
             if (selected != null) {
                 GearDetail(
                     item = selected,
                     modifier = Modifier
                         .weight(0.46f)
                         .fillMaxHeight()
-                        .padding(horizontal = 18.dp)
+                        .padding(horizontal = 16.dp)
                 )
             } else {
                 EmptyDetail(
@@ -151,10 +154,10 @@ private fun ArmoryListPane(
     dualPane: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" || state.armDlc != "all"
     LaunchedEffect(page.page, state.armPageSize, state.armQuery, state.armCat, state.armDlc, state.armKind) {
-        if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
+        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
     }
 
     val catOptions = remember(categories) {
@@ -165,25 +168,19 @@ private fun ArmoryListPane(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
         ) {
-            ScreenHeading(
-                title = "Armory",
-                subtitle = "${armory.weapons.size} weapons · ${armory.shields.size} shields · ${armory.armors.size} armor pieces"
-            )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             SearchField(
                 value = state.armQuery,
                 onValueChange = vm::setArmQuery,
                 placeholder = "Search ${kindLabel(state.armKind).lowercase()}…"
             )
-            Spacer(Modifier.height(8.dp))
             FilterChipRow {
                 ChoiceChip("Weapons (${armory.weapons.size})", state.armKind == "weapons", { vm.setArmKind("weapons") })
                 ChoiceChip("Shields (${armory.shields.size})", state.armKind == "shields", { vm.setArmKind("shields") })
                 ChoiceChip("Armor (${armory.armors.size})", state.armKind == "armors", { vm.setArmKind("armors") })
             }
-            Spacer(Modifier.height(6.dp))
             FilterChipRow {
                 DropdownChoice(
                     label = if (state.armCat == "all") "All categories" else state.armCat,
@@ -194,23 +191,41 @@ private fun ArmoryListPane(
                 ChoiceChip("Base game", state.armDlc == "base", { vm.setArmDlc("base") })
                 ChoiceChip("DLC", state.armDlc == "dlc", { vm.setArmDlc("dlc") })
             }
-            if (hasFilters) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "$filteredCount matching",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Ash,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = vm::clearArmFilters) {
-                        Text("Clear filters", style = MaterialTheme.typography.labelLarge, color = GoldHi)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (page.totalItems == 0) {
+                        "NOTHING IN THE ARMORY MATCHES"
+                    } else {
+                        "${page.fromItem}–${page.toItem} OF ${page.totalItems} SHOWN"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.1.sp
+                    ),
+                    color = Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasFilters) {
+                    TextButton(
+                        onClick = vm::clearArmFilters,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = "$filteredCount MATCHING · CLEAR",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                letterSpacing = 1.1.sp
+                            ),
+                            color = GoldHi
+                        )
                     }
                 }
-            } else {
-                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -222,13 +237,12 @@ private fun ArmoryListPane(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 256.dp),
-                state = gridState,
+            LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 items(page.items, key = { it.id }) { item ->
                     GearCard(
@@ -236,7 +250,8 @@ private fun ArmoryListPane(
                         selected = dualPane && state.selectedItemId == item.id,
                         onClick = {
                             if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
-                        }
+                        },
+                        modifier = Modifier.widthIn(max = 760.dp)
                     )
                 }
             }
@@ -253,38 +268,38 @@ private fun ArmoryListPane(
 private fun GearCard(
     item: GearItem,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
-    Surface(
-        color = if (selected) Umber2 else Charcoal,
-        shape = shape,
-        border = BorderStroke(1.dp, if (selected) Gold else GoldLine.copy(alpha = 0.75f)),
-        modifier = Modifier.fillMaxWidth()
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(shape = shape, selected = selected)
+            .clickable(onClickLabel = "View details", onClick = onClick)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 76.dp)
-                .clip(shape)
-                .clickable(onClickLabel = "View details", onClick = onClick)
-                .padding(10.dp),
+                .heightIn(min = 68.dp)
+                .padding(9.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
+            val tileShape = RoundedCornerShape(6.dp)
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(GoldSoft)
-                    .border(1.dp, GoldLine, RoundedCornerShape(10.dp)),
+                    .clip(tileShape)
+                    .background(GoldSoft, tileShape)
+                    .border(1.dp, LineSoft, tileShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(gearGlyphRes(item)),
                     contentDescription = null,
-                    tint = Gold,
-                    modifier = Modifier.size(24.dp)
+                    tint = GoldHi,
+                    modifier = Modifier.size(23.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -294,31 +309,41 @@ private fun GearCard(
                 ) {
                     Text(
                         text = item.name,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
                         color = Bone,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier.weight(1f)
                     )
                     if (item.dlc) TagBadge("DLC")
                 }
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(3.dp))
                 Text(
                     text = "${item.category} · Weight ${formatStat(item.weight)}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.5.sp,
+                        letterSpacing = 0.2.sp,
+                        fontWeight = FontWeight.Normal
+                    ),
                     color = Ash,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(3.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = gearSummary(item),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = GoldHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            Icon(
+                painter = painterResource(R.drawable.ic_chev_right),
+                contentDescription = null,
+                tint = AshDim,
+                modifier = Modifier.size(16.dp)
+            )
         }
     }
 }
@@ -356,6 +381,7 @@ private fun gearSummary(item: GearItem): String = when (item.kind) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
     Column(
@@ -368,30 +394,38 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val tileShape = RoundedCornerShape(8.dp)
             Box(
                 modifier = Modifier
-                    .size(58.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(GoldSoft)
-                    .border(1.dp, GoldLine, RoundedCornerShape(12.dp)),
+                    .size(64.dp)
+                    .clip(tileShape)
+                    .background(GoldSoft, tileShape)
+                    .border(1.dp, GoldLine, tileShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(gearGlyphRes(item)),
                     contentDescription = null,
-                    tint = Gold,
-                    modifier = Modifier.size(30.dp)
+                    tint = GoldHi,
+                    modifier = Modifier.size(31.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
                 SectionLabel("${itemKindLabel(item)} · ${item.category}")
-                Spacer(Modifier.height(2.dp))
-                Text(item.name, style = MaterialTheme.typography.headlineSmall, color = Bone)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp, lineHeight = 25.sp),
+                    color = Bone
+                )
             }
             if (item.dlc) TagBadge("DLC")
         }
-        Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Spacer(Modifier.height(12.dp))
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             MetaPill("Weight", formatStat(item.weight))
             if (item.requirements.isNotEmpty()) {
                 MetaPill("Req. highest", item.requirements.maxOf { it.second }.toString())
@@ -430,28 +464,32 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
 
         if (item.scaling.isNotEmpty() || item.requirements.isNotEmpty()) {
             Spacer(Modifier.height(10.dp))
-            Surface(
-                color = Umber,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.65f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     if (item.scaling.isNotEmpty()) {
-                        SectionLabel("Attribute scaling")
-                        Text(
-                            text = item.scaling.joinToString("   ") { "${it.first}  ${it.second}" },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = GoldHi
-                        )
+                        Column {
+                            SectionLabel("Attribute scaling")
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = item.scaling.joinToString("   ") { "${it.first}  ${it.second}" },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = GoldHi
+                            )
+                        }
                     }
                     if (item.requirements.isNotEmpty()) {
-                        SectionLabel("Requirements")
-                        Text(
-                            text = item.requirements.joinToString("   ") { "${it.first}  ${it.second}" },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Bone
-                        )
+                        Column {
+                            SectionLabel("Requirements", color = Ash)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = item.requirements.joinToString("   ") { "${it.first}  ${it.second}" },
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = Bone
+                            )
+                        }
                     }
                 }
             }
@@ -474,46 +512,51 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
 
 @Composable
 private fun MetaPill(label: String, value: String) {
+    val shape = RoundedCornerShape(6.dp)
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(Umber)
-            .border(1.dp, GoldLine, RoundedCornerShape(10.dp))
+            .clip(shape)
+            .background(Panel, shape)
+            .border(1.dp, LineSoft, shape)
             .padding(horizontal = 10.dp, vertical = 6.dp)
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = Ash)
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = Ash
+        )
+        Spacer(Modifier.height(1.dp))
         Text(value, style = MaterialTheme.typography.labelLarge, color = Bone)
     }
 }
 
 @Composable
 private fun StatCard(title: String, values: List<Double>, labels: List<String>) {
-    Surface(
-        color = Umber,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.65f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
         Column(modifier = Modifier.padding(12.dp)) {
             SectionLabel(title)
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             values.forEachIndexed { index, value ->
                 val label = labels.getOrElse(index) { "Stat ${index + 1}" }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 3.dp),
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = BoneDim,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = formatStat(value),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         fontWeight = FontWeight.SemiBold,
                         color = if (value != 0.0) GoldHi else AshDim
                     )
@@ -525,16 +568,15 @@ private fun StatCard(title: String, values: List<Double>, labels: List<String>) 
 
 @Composable
 private fun GearInfoCard(title: String, text: String) {
-    Surface(
-        color = Umber,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.6f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
         Column(modifier = Modifier.padding(12.dp)) {
             SectionLabel(title)
             Spacer(Modifier.height(4.dp))
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = BoneDim)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
+                color = BoneDim
+            )
         }
     }
 }
@@ -551,7 +593,7 @@ fun ItemOverlay(
             decorFitsSystemWindows = false
         )
     ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = Coal) {
+        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -562,28 +604,40 @@ fun ItemOverlay(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onDismiss) {
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Panel, CircleShape)
+                            .border(1.dp, LineSoft, CircleShape)
+                    ) {
                         Icon(
                             painterResource(R.drawable.ic_chev_left),
                             contentDescription = "Close item details",
                             tint = Bone
                         )
                     }
+                    Spacer(Modifier.width(10.dp))
                     Text(
                         text = "Armory",
                         style = MaterialTheme.typography.titleMedium,
-                        color = Bone
+                        color = Bone,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (item.dlc) {
+                        TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
+                    }
                 }
                 GearDetail(
                     item = item,
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 14.dp)
                 )
             }
         }

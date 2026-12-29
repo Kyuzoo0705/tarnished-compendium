@@ -11,12 +11,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,7 +26,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
@@ -71,7 +74,7 @@ fun FoesScreen(
                 dualPane = true,
                 modifier = Modifier.weight(0.44f).fillMaxHeight()
             )
-            Box(Modifier.width(1.dp).fillMaxHeight().background(GoldLine))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(LineSoft))
             val selected = state.selectedBossId?.let { data.bossById[it] }
             if (selected != null) {
                 val regionName = regionNames[selected.region] ?: selected.region
@@ -89,12 +92,12 @@ fun FoesScreen(
                     modifier = Modifier
                         .weight(0.56f)
                         .fillMaxHeight()
-                        .padding(horizontal = 18.dp)
+                        .padding(horizontal = 16.dp)
                 )
             } else {
                 EmptyDetail(
                     title = "Choose a foe",
-                    body = "Select a boss from the list to read its dossier.",
+                    body = "Select a boss from the ledger to read its dossier.",
                     modifier = Modifier.weight(0.56f)
                 )
             }
@@ -124,13 +127,13 @@ private fun FoesListPane(
     dualPane: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
         state.foesStatus != "all" || state.foesArea != 0
     LaunchedEffect(
         page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus, state.foesArea
     ) {
-        if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
+        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
     }
 
     val areaLabel = if (state.foesArea == 0) {
@@ -144,31 +147,26 @@ private fun FoesListPane(
             tab.id to "${romanTab(tab.id)} · ${shortTabName(tab.id, tab.name)}"
         }
     }
+    val remain = (data.bosses.size - state.killed.size).coerceAtLeast(0)
 
     Column(modifier = modifier) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
         ) {
-            ScreenHeading(
-                title = "Foes",
-                subtitle = "${data.bosses.size} bosses of the Lands Between · ${state.killed.size} slain"
-            )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             SearchField(
                 value = state.foesQuery,
                 onValueChange = vm::setFoesQuery,
                 placeholder = "Search bosses, locations, types…"
             )
-            Spacer(Modifier.height(8.dp))
             FilterChipRow {
                 ChoiceChip("All (${data.bosses.size})", state.foesRank == "all", { vm.setFoesRank("all") })
                 ChoiceChip("Main (${data.meta.mains})", state.foesRank == "main", { vm.setFoesRank("main") })
                 ChoiceChip("Mini (${data.meta.minis})", state.foesRank == "mini", { vm.setFoesRank("mini") })
                 ChoiceChip("DLC (${data.meta.dlc})", state.foesRank == "dlc", { vm.setFoesRank("dlc") })
             }
-            Spacer(Modifier.height(6.dp))
             FilterChipRow {
                 ChoiceChip("Any status", state.foesStatus == "all", { vm.setFoesStatus("all") })
                 ChoiceChip("Still standing", state.foesStatus == "left", { vm.setFoesStatus("left") })
@@ -179,23 +177,50 @@ private fun FoesListPane(
                     onSelect = vm::setFoesArea
                 )
             }
-            if (hasFilters) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "$filteredCount matching",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = Ash,
-                        modifier = Modifier.weight(1f)
-                    )
-                    TextButton(onClick = vm::clearFoeFilters) {
-                        Text("Clear filters", style = MaterialTheme.typography.labelLarge, color = GoldHi)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (page.totalItems == 0) {
+                        "NO FOES MATCH"
+                    } else {
+                        "${page.fromItem}–${page.toItem} OF ${page.totalItems} SHOWN · ${state.killed.size} SLAIN"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        letterSpacing = 1.1.sp
+                    ),
+                    color = Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasFilters) {
+                    TextButton(
+                        onClick = vm::clearFoeFilters,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            text = "$filteredCount MATCHING · CLEAR",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                letterSpacing = 1.1.sp
+                            ),
+                            color = GoldHi
+                        )
                     }
+                } else {
+                    Text(
+                        text = "$remain REMAIN",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            letterSpacing = 1.1.sp
+                        ),
+                        color = Ash
+                    )
                 }
-            } else {
-                Spacer(Modifier.height(4.dp))
             }
         }
 
@@ -207,13 +232,12 @@ private fun FoesListPane(
                 )
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 248.dp),
-                state = gridState,
+            LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 items(page.items, key = { it.id }) { boss ->
                     BossCard(
@@ -224,7 +248,8 @@ private fun FoesListPane(
                         onOpen = {
                             if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
                         },
-                        onToggleKilled = { vm.toggleKilled(boss.id) }
+                        onToggleKilled = { vm.toggleKilled(boss.id) },
+                        modifier = Modifier.widthIn(max = 760.dp)
                     )
                 }
             }

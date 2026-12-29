@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -28,22 +29,25 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
@@ -51,7 +55,6 @@ import com.kyuzoo.tarnishedcompendium.data.Boss
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.MapTab
 import com.kyuzoo.tarnishedcompendium.domain.AtlasLayout
-import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 
 @Composable
 fun AtlasScreen(
@@ -70,18 +73,15 @@ fun AtlasScreen(
     val selected = state.selectedBossId
         ?.let { data.bossById[it] }
         ?.takeIf { it.tab == tab.id }
+    val slainHere = bosses.count { it.id in state.killed }
 
     val atlasPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
             modifier = paneModifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 14.dp)
         ) {
-            ScreenHeading(
-                title = "Atlas",
-                subtitle = "${data.tabs.size} illustrated area maps · ${state.killed.size} of ${data.bosses.size} slain"
-            )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(8.dp))
             FilterChipRow {
                 data.tabs.forEach { t ->
                     ChoiceChip(
@@ -91,7 +91,7 @@ fun AtlasScreen(
                     )
                 }
             }
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(4.dp))
             MapPlate(
                 tab = tab,
                 bosses = bosses,
@@ -101,20 +101,15 @@ fun AtlasScreen(
                 onPinClick = { boss -> vm.focusAtlasBoss(boss.id) }
             )
             Spacer(Modifier.height(10.dp))
-            Surface(
-                color = Umber,
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(12.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
                             text = "${romanTab(tab.id)} · ${tab.name}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
                             color = Bone,
                             modifier = Modifier.weight(1f)
                         )
@@ -128,14 +123,17 @@ fun AtlasScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = tab.blurb,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
                         color = Ash
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "${tab.main} main bosses · ${tab.count - tab.main} mini-bosses · " +
-                            "${bosses.count { it.id in state.killed }} slain here",
-                        style = MaterialTheme.typography.labelMedium,
+                        text = "${tab.main} main bosses · ${tab.count - tab.main} mini-bosses · $slainHere slain here",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.4.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
                         color = BoneDim
                     )
                 }
@@ -151,8 +149,8 @@ fun AtlasScreen(
                 )
             } else {
                 Text(
-                    text = "Tap a pin to inspect a boss. Gold pins are still standing; dim pins are slain.",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = "Tap a pin to inspect a boss. Filled gold pins are slain; hollow pins are still standing.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
                     color = Ash
                 )
             }
@@ -162,9 +160,9 @@ fun AtlasScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(vertical = 6.dp)
             ) {
-                LegendDot(Gold, "Still standing")
-                LegendDot(AshDim, "Slain")
-                LegendDot(GoldHi, "Main boss", ring = true)
+                LegendMarker(filled = false, label = "Still standing")
+                LegendMarker(filled = true, label = "Slain")
+                LegendMarker(filled = false, label = "Main boss", large = true)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -173,11 +171,12 @@ fun AtlasScreen(
     if (dualPane) {
         Row(modifier = modifier.fillMaxSize()) {
             atlasPane(Modifier.weight(0.54f).fillMaxHeight())
-            Box(Modifier.width(1.dp).fillMaxHeight().background(GoldLine))
+            Box(Modifier.width(1.dp).fillMaxHeight().background(LineSoft))
             if (selected != null) {
+                val regionName = regionNames[selected.region] ?: selected.region
                 BossDossier(
                     boss = selected,
-                    regionName = regionNames[selected.region] ?: selected.region,
+                    regionName = regionName,
                     tabName = shortTabName(tab.id, tab.name),
                     totalBosses = data.bosses.size,
                     killed = selected.id in state.killed,
@@ -188,7 +187,7 @@ fun AtlasScreen(
                     modifier = Modifier
                         .weight(0.46f)
                         .fillMaxHeight()
-                        .padding(horizontal = 18.dp)
+                        .padding(horizontal = 16.dp)
                 )
             } else {
                 EmptyDetail(
@@ -212,20 +211,54 @@ private fun MapPlate(
     selectedId: String?,
     onPinClick: (Boss) -> Unit
 ) {
+    val shape = RoundedCornerShape(10.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(4f / 3f)
-            .background(Charcoal, RoundedCornerShape(14.dp))
+            .clip(shape)
+            .background(Ink, shape)
+            .border(1.dp, GoldLine, shape)
     ) {
         AssetImage(
             path = "maps/tab-${tab.id.toString().padStart(2, '0')}.webp",
             contentDescription = "Map of ${tab.name}",
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(14.dp))
-                .border(1.dp, GoldLine, RoundedCornerShape(14.dp))
+            modifier = Modifier.fillMaxSize(),
+            alpha = 0.95f
         )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.22f))))
+        )
+        val slainHere = bosses.count { it.id in killed }
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Ink.copy(alpha = 0.76f))
+                .border(1.dp, LineSoft, RoundedCornerShape(4.dp))
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_hunt),
+                contentDescription = null,
+                tint = Gold,
+                modifier = Modifier.size(10.dp)
+            )
+            Text(
+                text = "$slainHere / ${bosses.size} SLAIN",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.5.sp,
+                    letterSpacing = 1.1.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = GoldHi
+            )
+        }
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val w = maxWidth
             val h = maxHeight
@@ -239,6 +272,7 @@ private fun MapPlate(
                     modifier = Modifier
                         .offset(x = centerX - 24.dp, y = centerY - 24.dp)
                         .size(48.dp)
+                        .zIndex(if (isSelected) 2f else 1f)
                         .clip(CircleShape)
                         .semantics {
                             contentDescription = "${boss.name}, ${if (isKilled) "slain" else "still standing"}" +
@@ -251,33 +285,24 @@ private fun MapPlate(
                     if (isSelected) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
-                                .background(Ink.copy(alpha = 0.6f))
+                                .background(Ink.copy(alpha = 0.55f))
                                 .border(1.5.dp, GoldHi, CircleShape)
                         )
                     }
+                    val diamondShape = RoundedCornerShape(1.dp)
                     Box(
                         modifier = Modifier
-                            .size(if (boss.isMain) 16.dp else 12.dp)
-                            .clip(CircleShape)
-                            .background(
-                                when {
-                                    isKilled -> AshDim
-                                    isSelected -> GoldHi
-                                    else -> Gold
-                                }
+                            .size(if (boss.isMain) 13.dp else 9.dp)
+                            .rotate(45f)
+                            .clip(diamondShape)
+                            .then(
+                                if (isKilled) Modifier.background(GoldHi, diamondShape)
+                                else Modifier.background(Ink.copy(alpha = 0.78f), diamondShape)
                             )
-                            .border(1.5.dp, Ink, CircleShape)
+                            .border(1.5.dp, if (isKilled) GoldHi else Gold, diamondShape)
                     )
-                    if (isKilled) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = Ink,
-                            modifier = Modifier.size(8.dp)
-                        )
-                    }
                 }
             }
         }
@@ -292,56 +317,76 @@ private fun SelectedPinCard(
     onOpen: () -> Unit,
     onToggleKilled: () -> Unit
 ) {
-    Surface(
-        color = Charcoal,
-        shape = RoundedCornerShape(14.dp),
-        border = BorderStroke(1.dp, GoldLine.copy(alpha = 0.8f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+        Column(Modifier.padding(10.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    text = boss.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Bone,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (killed) {
-                    TagBadge(
-                        text = "Slain",
-                        contentColor = CrimsonInk,
-                        background = CrimsonSoft,
-                        borderColor = Crimson.copy(alpha = 0.6f)
+                Box(
+                    modifier = Modifier
+                        .width(78.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .border(1.dp, LineSoft, RoundedCornerShape(5.dp))
+                ) {
+                    AssetImage(
+                        path = "bosses/${boss.id}.webp",
+                        contentDescription = "Artwork of ${boss.name}",
+                        modifier = Modifier.fillMaxSize(),
+                        alpha = if (killed) 0.55f else 1f
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = boss.name,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp, lineHeight = 19.sp),
+                            color = if (killed) BoneDim else Bone,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (boss.isDlc) TagBadge("DLC")
+                    }
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "${boss.location} · $regionName",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = Ash,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "${boss.type} · ${if (boss.isMain) "Main boss" else "Mini-boss"} · " + runesLabel(boss.runes),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = GoldHi,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-            Spacer(Modifier.height(3.dp))
-            Text(
-                text = "${boss.location} · $regionName",
-                style = MaterialTheme.typography.bodySmall,
-                color = Ash
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "${boss.type} · ${if (boss.isMain) "Main boss" else "Mini-boss"} · " + runesLabel(boss.runes),
-                style = MaterialTheme.typography.labelMedium,
-                color = GoldHi
-            )
             Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Button(
                     onClick = onToggleKilled,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(8.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (killed) Umber2 else Gold,
                         contentColor = if (killed) Bone else Ink
                     ),
-                    modifier = Modifier.height(48.dp).weight(1f)
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Icon(
                         painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
@@ -356,10 +401,11 @@ private fun SelectedPinCard(
                 }
                 OutlinedButton(
                     onClick = onOpen,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, GoldLine),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
-                    modifier = Modifier.height(48.dp).weight(1f)
+                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    modifier = Modifier.height(48.dp)
                 ) {
                     Text("Dossier", style = MaterialTheme.typography.labelLarge)
                 }
@@ -369,27 +415,33 @@ private fun SelectedPinCard(
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String, ring: Boolean = false) {
+private fun LegendMarker(filled: Boolean, label: String, large: Boolean = false) {
+    val shape = RoundedCornerShape(1.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            if (ring) {
-                Box(
-                    Modifier
-                        .size(15.dp)
-                        .clip(CircleShape)
-                        .border(1.dp, color, CircleShape)
-                )
-            }
+        Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
             Box(
-                Modifier
-                    .size(if (ring) 9.dp else 10.dp)
-                    .clip(CircleShape)
-                    .background(color)
+                modifier = Modifier
+                    .size(if (large) 10.dp else 8.dp)
+                    .rotate(45f)
+                    .clip(shape)
+                    .then(
+                        if (filled) Modifier.background(GoldHi, shape)
+                        else Modifier.background(Ink, shape)
+                    )
+                    .border(1.2.dp, if (filled) GoldHi else Gold, shape)
             )
         }
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = Ash)
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.5.sp,
+                letterSpacing = 0.3.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = Ash
+        )
     }
 }

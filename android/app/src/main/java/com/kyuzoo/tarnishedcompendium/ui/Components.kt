@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +58,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyuzoo.tarnishedcompendium.R
@@ -65,6 +68,7 @@ import com.kyuzoo.tarnishedcompendium.domain.Page
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private object AssetImageCache {
     private val cache = object : LruCache<String, Bitmap>(
@@ -86,6 +90,16 @@ private object AssetImageCache {
     }
 }
 
+/** Shared card shell: clipped, gradient surface with a hairline gold frame. */
+fun Modifier.panel(
+    shape: Shape = RoundedCornerShape(10.dp),
+    selected: Boolean = false,
+    background: Brush = CardBrush
+): Modifier = this
+    .clip(shape)
+    .background(background, shape)
+    .border(1.dp, if (selected) Gold else LineSoft, shape)
+
 @Composable
 fun AssetImage(
     path: String,
@@ -99,7 +113,7 @@ fun AssetImage(
     LaunchedEffect(path) {
         if (bitmap == null) bitmap = AssetImageCache.load(context.applicationContext, path)
     }
-    Box(modifier.background(Brush.verticalGradient(listOf(Umber, Charcoal)))) {
+    Box(modifier.background(Brush.verticalGradient(listOf(Umber, Panel)))) {
         val bmp = bitmap
         if (bmp != null) {
             Image(
@@ -114,36 +128,74 @@ fun AssetImage(
                 painter = painterResource(R.drawable.ic_hunt),
                 contentDescription = null,
                 tint = GoldLine,
-                modifier = Modifier.size(28.dp).align(Alignment.Center)
+                modifier = Modifier.size(24.dp).align(Alignment.Center)
             )
         }
     }
 }
 
 @Composable
-fun ScreenHeading(
-    title: String,
-    subtitle: String,
-    modifier: Modifier = Modifier,
-    trailing: (@Composable () -> Unit)? = null
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(top = 14.dp),
-        verticalAlignment = Alignment.Bottom
+fun BrandMark(size: Dp = 34.dp) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(GoldSoft, CircleShape)
+            .border(1.dp, GoldLine, CircleShape),
+        contentAlignment = Alignment.Center
     ) {
-        Column(Modifier.weight(1f)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_hunt),
+            contentDescription = null,
+            tint = GoldHi,
+            modifier = Modifier.size(size * 0.54f)
+        )
+    }
+}
+
+@Composable
+fun ProgressRing(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    strokeWidth: Dp = 3.dp,
+    label: String? = null,
+    sublabel: String? = null
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val large = size >= 60.dp
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(
+            progress = { clamped },
+            modifier = Modifier.fillMaxSize(),
+            color = GoldHi,
+            trackColor = GoldLine.copy(alpha = 0.5f),
+            strokeWidth = strokeWidth
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = title,
-                style = MaterialTheme.typography.headlineLarge,
-                color = Bone
+                text = label ?: "${(clamped * 100f).roundToInt()}%",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = if (large) 17.sp else 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.sp
+                ),
+                color = GoldHi,
+                maxLines = 1
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = Ash
-            )
+            if (sublabel != null) {
+                Text(
+                    text = sublabel.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 7.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Ash,
+                    maxLines = 1
+                )
+            }
         }
-        trailing?.invoke()
     }
 }
 
@@ -154,18 +206,27 @@ fun EmptyDetail(title: String, body: String, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_skull),
-            contentDescription = null,
-            tint = GoldLine,
-            modifier = Modifier.size(52.dp)
-        )
+        Box(
+            modifier = Modifier
+                .size(64.dp)
+                .clip(CircleShape)
+                .background(Panel, CircleShape)
+                .border(1.dp, LineSoft, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_skull),
+                contentDescription = null,
+                tint = Gold,
+                modifier = Modifier.size(30.dp)
+            )
+        }
         Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleLarge, color = Bone, textAlign = TextAlign.Center)
         Spacer(Modifier.height(6.dp))
         Text(
             text = body,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             color = Ash,
             textAlign = TextAlign.Center
         )
@@ -173,11 +234,19 @@ fun EmptyDetail(title: String, body: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Gold
+) {
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.6.sp),
-        color = Ash,
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 10.sp,
+            letterSpacing = 1.5.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
+        color = color,
         modifier = modifier
     )
 }
@@ -190,15 +259,21 @@ fun TagBadge(
     background: Color = DlcSoft,
     borderColor: Color = Crimson.copy(alpha = 0.55f)
 ) {
+    val shape = RoundedCornerShape(3.dp)
     Text(
         text = text.uppercase(),
-        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.2.sp),
+        style = MaterialTheme.typography.labelSmall.copy(
+            fontSize = 8.5.sp,
+            letterSpacing = 1.sp,
+            fontWeight = FontWeight.SemiBold
+        ),
         color = contentColor,
+        maxLines = 1,
         modifier = modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(shape)
+            .background(background, shape)
+            .border(1.dp, borderColor, shape)
+            .padding(horizontal = 5.dp, vertical = 2.dp)
     )
 }
 
@@ -210,31 +285,37 @@ fun ChoiceChip(
     modifier: Modifier = Modifier,
     leading: (@Composable () -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(24.dp)
-    val isSelected = selected
+    val shape = RoundedCornerShape(6.dp)
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clip(shape)
-            .background(if (isSelected) GoldSoft else Umber)
-            .border(1.dp, if (isSelected) Gold else GoldLine, shape)
+            .clip(RoundedCornerShape(8.dp))
             .semantics {
-                this.selected = isSelected
+                this.selected = selected
                 role = Role.Tab
             }
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Row(
+            modifier = Modifier
+                .height(32.dp)
+                .clip(shape)
+                .then(if (selected) Modifier.background(GoldGrad, shape) else Modifier.background(Panel, shape))
+                .border(1.dp, if (selected) GoldHi else LineSoft, shape)
+                .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             leading?.invoke()
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (isSelected) GoldHi else BoneDim,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    letterSpacing = 0.3.sp
+                ),
+                color = if (selected) GoldInk else BoneDim,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -250,33 +331,40 @@ fun <T> DropdownChoice(
     modifier: Modifier = Modifier
 ) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(6.dp)
     Box(modifier) {
-        Row(
+        Box(
             modifier = Modifier
                 .heightIn(min = 48.dp)
-                .clip(shape)
-                .background(Umber)
-                .border(1.dp, GoldLine, shape)
-                .clickable { open = true }
-                .padding(horizontal = 14.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { open = true },
+            contentAlignment = Alignment.Center
         ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                color = BoneDim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false)
-            )
-            Icon(
-                painter = painterResource(R.drawable.ic_chev_down),
-                contentDescription = null,
-                tint = Ash,
-                modifier = Modifier.size(18.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(shape)
+                    .background(Panel, shape)
+                    .border(1.dp, if (open) Gold else LineSoft, shape)
+                    .padding(horizontal = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, letterSpacing = 0.2.sp),
+                    color = BoneDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                Icon(
+                    painter = painterResource(R.drawable.ic_chev_down),
+                    contentDescription = null,
+                    tint = Ash,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (value, text) ->
@@ -304,12 +392,18 @@ fun SearchField(
         onValueChange = onValueChange,
         modifier = modifier.fillMaxWidth(),
         singleLine = true,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(8.dp),
+        textStyle = MaterialTheme.typography.bodyMedium,
         placeholder = {
-            Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = Ash)
+            Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = AshDim)
         },
         leadingIcon = {
-            Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = Ash)
+            Icon(
+                painterResource(R.drawable.ic_search),
+                contentDescription = null,
+                tint = Ash,
+                modifier = Modifier.size(18.dp)
+            )
         },
         trailingIcon = {
             if (value.isNotEmpty()) {
@@ -317,7 +411,8 @@ fun SearchField(
                     Icon(
                         painterResource(R.drawable.ic_x),
                         contentDescription = "Clear search",
-                        tint = BoneDim
+                        tint = BoneDim,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
@@ -327,15 +422,15 @@ fun SearchField(
             unfocusedTextColor = Bone,
             cursorColor = GoldHi,
             focusedBorderColor = Gold,
-            unfocusedBorderColor = GoldLine,
-            focusedContainerColor = Umber,
-            unfocusedContainerColor = Umber,
+            unfocusedBorderColor = LineSoft,
+            focusedContainerColor = Panel,
+            unfocusedContainerColor = Panel,
             focusedLeadingIconColor = Ash,
             unfocusedLeadingIconColor = Ash,
             focusedTrailingIconColor = BoneDim,
             unfocusedTrailingIconColor = BoneDim,
-            focusedPlaceholderColor = Ash,
-            unfocusedPlaceholderColor = Ash
+            focusedPlaceholderColor = AshDim,
+            unfocusedPlaceholderColor = AshDim
         )
     )
 }
@@ -350,17 +445,17 @@ fun <T> PaginationBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Coal)
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .background(Color(0xF20C0907))
     ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
         ) {
             Text(
-                text = if (page.totalItems == 0) "No results" else "${page.fromItem}–${page.toItem} of ${page.totalItems}",
-                style = MaterialTheme.typography.labelMedium,
+                text = if (page.totalItems == 0) "NO RESULTS" else "${page.fromItem}–${page.toItem} OF ${page.totalItems}",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
                 color = Ash,
                 modifier = Modifier.weight(1f)
             )
@@ -373,7 +468,7 @@ fun <T> PaginationBar(
         if (page.totalPages > 1) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
             ) {
                 IconButton(
                     onClick = { onPage(page.page - 1) },
@@ -403,10 +498,9 @@ fun <T> PaginationBar(
                             val isCurrent = n == page.page
                             Box(
                                 modifier = Modifier
-                                    .padding(horizontal = 2.dp)
+                                    .padding(horizontal = 1.dp)
                                     .size(48.dp)
                                     .clip(CircleShape)
-                                    .background(if (isCurrent) Gold else Color.Transparent)
                                     .semantics {
                                         selected = isCurrent
                                         contentDescription = "Page $n"
@@ -414,12 +508,24 @@ fun <T> PaginationBar(
                                     .clickable(enabled = !isCurrent) { onPage(n) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = n.toString(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal,
-                                    color = if (isCurrent) Ink else BoneDim
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(32.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .then(
+                                            if (isCurrent) Modifier.background(GoldGrad, RoundedCornerShape(6.dp))
+                                            else Modifier
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = n.toString(),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
+                                        ),
+                                        color = if (isCurrent) GoldInk else BoneDim
+                                    )
+                                }
                             }
                         }
                     }
@@ -436,6 +542,8 @@ fun <T> PaginationBar(
                     )
                 }
             }
+        } else {
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -469,12 +577,13 @@ fun DamageChip(
     content: Color,
     modifier: Modifier = Modifier
 ) {
+    val shape = RoundedCornerShape(4.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(container)
-            .border(1.dp, content.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .clip(shape)
+            .background(container, shape)
+            .border(1.dp, content.copy(alpha = 0.25f), shape)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -482,7 +591,7 @@ fun DamageChip(
             painter = painterResource(damageIconRes(label)),
             contentDescription = null,
             tint = content,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(13.dp)
         )
         Text(
             text = label.replaceFirstChar { it.uppercase() },
@@ -502,9 +611,12 @@ fun DifficultyPips(diff: Int, modifier: Modifier = Modifier) {
         repeat(5) { i ->
             Box(
                 Modifier
-                    .size(5.dp)
-                    .clip(CircleShape)
-                    .background(if (i < diff) Gold else GoldLine)
+                    .size(6.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .then(
+                        if (i < diff) Modifier.background(Gold, RoundedCornerShape(1.dp))
+                        else Modifier.background(GoldLine, RoundedCornerShape(1.dp))
+                    )
             )
         }
     }

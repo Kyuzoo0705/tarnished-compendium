@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -35,6 +36,19 @@ val CrimsonSoft = Color(0xFF2B1210)
 val CrimsonInk = Color(0xFFF0A79E)
 val DlcInk = Color(0xFFE9A39B)
 val DlcSoft = Color(0xFF2B1210)
+val SageInk = Color(0xFFB9D3A2)
+val SageSoft = Color(0xFF16200F)
+
+// Surfaces and gradients for the dark-fantasy shell.
+val Panel = Color(0xFF130F0B)
+val PanelTop = Color(0xFF1A140E)
+val LineSoft = Color(0xFF2A2017)
+val GoldInk = Color(0xFF1B1309)
+val GoldGrad = Brush.verticalGradient(listOf(Color(0xFFE6C77F), Color(0xFFB58B46)))
+val GoldGradSoft = Brush.verticalGradient(listOf(Color(0x33C9A45C), Color(0x0DC9A45C)))
+val CardBrush = Brush.verticalGradient(listOf(PanelTop, Panel))
+val ScreenBrush = Brush.verticalGradient(listOf(Color(0xFF17110B), Coal, Color(0xFF090705)))
+val FadeBottom = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.92f)))
 
 val Cinzel = FontFamily(
     Font(R.font.cinzel_regular, FontWeight.Normal),
