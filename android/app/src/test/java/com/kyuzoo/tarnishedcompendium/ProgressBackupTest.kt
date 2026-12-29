@@ -116,6 +116,21 @@ class ProgressBackupTest {
     }
 
     @Test
+    fun encodeAndDecodeKeepOtherCauseDeaths() {
+        val json = ProgressBackup.encode(
+            killed = emptySet(),
+            deaths = mapOf("other" to 4, "ghost" to 2)
+        )
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals(mapOf("other" to 4), decoded.deaths)
+        val fromWeb = ProgressBackup.decode(
+            """{"app":"tarnished-compendium","version":2,"killed":[],"deaths":{"other":3,"ghost":9}}""",
+            ids
+        ).getOrThrow()
+        assertEquals(mapOf("other" to 3), fromWeb.deaths)
+    }
+
+    @Test
     fun decodeAllowsExplicitEmptyProgress() {
         val decoded = ProgressBackup.decode(
             """{"app":"tarnished-compendium","version":1,"killed":[],"deaths":{}}""",

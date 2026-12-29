@@ -110,7 +110,7 @@ object ProgressBackup {
             while (keys.hasNext()) {
                 val id = keys.next()
                 val value = obj.opt(id)
-                if (id in validIds && value is Number) {
+                if ((id in validIds || id == HuntRules.OTHER_DEATH_ID) && value is Number) {
                     val count = value.toInt()
                     if (count > 0) deaths[id] = count
                 }

@@ -94,7 +94,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             runCatching { repository.load() }
                 .onSuccess { data ->
                     val killed = store.loadKilled().filter { data.bossById.containsKey(it) }.toSet()
-                    val deaths = store.loadDeaths().filterKeys { data.bossById.containsKey(it) }
+                    val deaths = store.loadDeaths().filterKeys { data.bossById.containsKey(it) || it == HuntRules.OTHER_DEATH_ID }
                     val storedTitle = store.loadAnnouncedTitle()
                         ?: HuntRules.titleIndex(killed.size, data.bosses.size).also {
                             store.saveAnnouncedTitle(it)
@@ -249,7 +249,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun bumpDeaths(id: String, delta: Int) {
         val st = _ui.value
         val data = st.data ?: return
-        if (!data.bossById.containsKey(id)) return
+        if (id != HuntRules.OTHER_DEATH_ID && !data.bossById.containsKey(id)) return
         val next = ((st.deaths[id] ?: 0) + delta).coerceAtLeast(0)
         val deaths = st.deaths.toMutableMap()
         if (next == 0) deaths.remove(id) else deaths[id] = next
@@ -437,7 +437,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val data = st.data ?: return
         val killed = backup.killed.filterTo(mutableSetOf()) { data.bossById.containsKey(it) }
         val deaths = backup.deaths
-            .filter { data.bossById.containsKey(it.key) && it.value > 0 }
+            .filter { (data.bossById.containsKey(it.key) || it.key == HuntRules.OTHER_DEATH_ID) && it.value > 0 }
             .mapValues { it.value.coerceAtLeast(0) }
         val heldTitle = st.announcedTitle ?: 0
         val storedTitle = maxOf(heldTitle, HuntRules.titleIndex(killed.size, data.bosses.size))

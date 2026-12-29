@@ -98,6 +98,7 @@ import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.Boss
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
+import com.kyuzoo.tarnishedcompendium.domain.HuntRules
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 
 private fun tabIcon(tab: AppTab): Int = when (tab) {
@@ -140,7 +141,9 @@ fun AppRoot(vm: CompendiumViewModel) {
         if (state.deathSerial <= 0 || !state.deathAlerts) return@LaunchedEffect
         if (state.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         if (state.animations) {
-            deathFlourish = state.deathSerial to state.deathBossId?.let { data?.bossById?.get(it)?.name }
+            deathFlourish = state.deathSerial to state.deathBossId
+                ?.takeIf { it != HuntRules.OTHER_DEATH_ID }
+                ?.let { data?.bossById?.get(it)?.name }
         }
     }
 

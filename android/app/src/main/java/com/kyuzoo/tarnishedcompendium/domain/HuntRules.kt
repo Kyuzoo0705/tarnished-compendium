@@ -37,6 +37,9 @@ data class Page<T>(
 
 /** Pure rules shared by the Android UI and JVM unit tests. */
 object HuntRules {
+    /** Death tally key shared with the web tracker for non-boss causes. */
+    const val OTHER_DEATH_ID = "other"
+
     val TITLES: List<Milestone> = listOf(
         Milestone(0, "Tarnished"),
         Milestone(10, "A Tarnished Rising"),

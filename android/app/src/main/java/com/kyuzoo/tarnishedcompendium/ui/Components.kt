@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -611,120 +612,131 @@ fun <T> PaginationBar(
     val numbers = remember(current, totalPages) {
         if (totalPages <= 1) emptyList() else HuntRules.pagerNumbers(current, totalPages)
     }
-    Column(
+    val pillShape = RoundedCornerShape(32.dp)
+    Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xF20C0907))
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-        if (numbers.isEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
-                    text = if (page.totalItems == 0) {
-                        "NO RESULTS · ${page.pageSize} PER PAGE"
-                    } else {
-                        "${page.totalItems} ${if (page.totalItems == 1) "ENTRY" else "ENTRIES"} · ${page.pageSize} PER PAGE"
-                    },
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 10.sp,
-                        letterSpacing = 1.1.sp
-                    ),
-                    color = Ash,
-                    maxLines = 1,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .clickable(role = Role.Button) { showSheet = true }
-                        .padding(horizontal = 10.dp, vertical = 14.dp)
-                )
-            }
-        } else {
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
-                val available = (maxWidth - 16.dp - 96.dp).coerceAtLeast(0.dp)
-                val slotWidth = (available / numbers.size.toFloat()).coerceIn(28.dp, 38.dp)
+        Box(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .shadow(20.dp, pillShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(pillShape)
+                .background(GlassFill, pillShape)
+                .border(1.dp, GlassEdge, pillShape)
+        ) {
+            if (numbers.isEmpty()) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 64.dp)
+                        .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    PagerArrowButton(
-                        iconRes = R.drawable.ic_chev_left,
-                        description = "Previous page",
-                        enabled = current > 1,
-                        onClick = { onPage(current - 1) }
-                    )
-                    numbers.forEach { n ->
-                        if (n == null) {
-                            Box(
-                                modifier = Modifier.width(slotWidth * 0.55f).height(48.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "…",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = AshDim,
-                                    maxLines = 1
-                                )
-                            }
+                    Text(
+                        text = if (page.totalItems == 0) {
+                            "NO RESULTS · ${page.pageSize} PER PAGE"
                         } else {
-                            val isCurrent = n == current
-                            val cellShape = RoundedCornerShape(8.dp)
-                            Box(
-                                modifier = Modifier
-                                    .width(slotWidth)
-                                    .height(48.dp)
-                                    .clip(cellShape)
-                                    .semantics {
-                                        this.selected = isCurrent
-                                        contentDescription = if (isCurrent) {
-                                            "Page $n of $totalPages. Open page and rows picker"
-                                        } else {
-                                            "Go to page $n"
-                                        }
-                                    }
-                                    .clickable(role = Role.Button) {
-                                        if (isCurrent) showSheet = true else onPage(n)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
+                            "${page.totalItems} ${if (page.totalItems == 1) "ENTRY" else "ENTRIES"} · ${page.pageSize} PER PAGE"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 1.1.sp
+                        ),
+                        color = BoneDim,
+                        maxLines = 1,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(role = Role.Button) { showSheet = true }
+                            .padding(horizontal = 10.dp, vertical = 14.dp)
+                    )
+                }
+            } else {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                    val available = (maxWidth - 16.dp - 96.dp).coerceAtLeast(0.dp)
+                    val slotWidth = (available / numbers.size.toFloat()).coerceIn(28.dp, 38.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        PagerArrowButton(
+                            iconRes = R.drawable.ic_chev_left,
+                            description = "Previous page",
+                            enabled = current > 1,
+                            onClick = { onPage(current - 1) }
+                        )
+                        numbers.forEach { n ->
+                            if (n == null) {
                                 Box(
-                                    modifier = Modifier
-                                        .size(31.dp)
-                                        .clip(cellShape)
-                                        .then(
-                                            if (isCurrent) Modifier.background(GoldGrad, cellShape) else Modifier
-                                        )
-                                        .border(
-                                            1.dp,
-                                            if (isCurrent) GoldHi else Color.Transparent,
-                                            cellShape
-                                        ),
+                                    modifier = Modifier.width(slotWidth * 0.55f).height(48.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = n.toString(),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (isCurrent) GoldInk else BoneDim,
+                                        text = "…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AshDim,
                                         maxLines = 1
                                     )
                                 }
+                            } else {
+                                val isCurrent = n == current
+                                val cellShape = RoundedCornerShape(8.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .width(slotWidth)
+                                        .height(48.dp)
+                                        .clip(cellShape)
+                                        .semantics {
+                                            this.selected = isCurrent
+                                            contentDescription = if (isCurrent) {
+                                                "Page $n of $totalPages. Open page and rows picker"
+                                            } else {
+                                                "Go to page $n"
+                                            }
+                                        }
+                                        .clickable(role = Role.Button) {
+                                            if (isCurrent) showSheet = true else onPage(n)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(31.dp)
+                                            .clip(cellShape)
+                                            .then(
+                                                if (isCurrent) Modifier.background(GoldGrad, cellShape) else Modifier
+                                            )
+                                            .border(
+                                                1.dp,
+                                                if (isCurrent) GoldHi else Color.Transparent,
+                                                cellShape
+                                            ),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = n.toString(),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isCurrent) GoldInk else BoneDim,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
+                        PagerArrowButton(
+                            iconRes = R.drawable.ic_chev_right,
+                            description = "Next page",
+                            enabled = current < page.totalPages,
+                            onClick = { onPage(current + 1) }
+                        )
                     }
-                    PagerArrowButton(
-                        iconRes = R.drawable.ic_chev_right,
-                        description = "Next page",
-                        enabled = current < page.totalPages,
-                        onClick = { onPage(current + 1) }
-                    )
                 }
             }
         }
