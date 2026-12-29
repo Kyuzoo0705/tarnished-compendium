@@ -410,6 +410,20 @@ private fun MapPlate(
                         index = index,
                         u = pos.first,
                         v = pos.second,
+                        // Read transform state only inside the selected pin so panning does not
+                        // recompose the whole map; tooltips flip against the visible viewport.
+                        screenUV = {
+                            val w = viewport.width.toFloat()
+                            val h = viewport.height.toFloat()
+                            if (w > 0f && h > 0f) {
+                                Offset(
+                                    ((pos.first / 100f * w * scale + offset.x) / w) * 100f,
+                                    ((pos.second / 100f * h * scale + offset.y) / h) * 100f
+                                )
+                            } else {
+                                Offset(pos.first, pos.second)
+                            }
+                        },
                         modifier = Modifier
                             .offset(x = baseX - 24.dp, y = baseY - 24.dp)
                             .graphicsLayer {
@@ -574,6 +588,7 @@ private fun MapPin(
     index: Int,
     u: Float,
     v: Float,
+    screenUV: () -> Offset,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
@@ -652,15 +667,16 @@ private fun MapPin(
         boss.isMain -> 0.42f
         else -> 0.24f
     }
-    val tipBelow = v < 24f
+    val tipUV = if (selected) screenUV() else Offset(u, v)
+    val tipBelow = tipUV.y < 12f
     val tipAlign = when {
-        u < 26f -> Alignment.TopStart
-        u > 74f -> Alignment.TopEnd
+        tipUV.x < 32f -> Alignment.TopStart
+        tipUV.x > 68f -> Alignment.TopEnd
         else -> Alignment.TopCenter
     }
     val tipWrapAlign = when {
-        u < 26f -> Alignment.Start
-        u > 74f -> Alignment.End
+        tipUV.x < 32f -> Alignment.Start
+        tipUV.x > 68f -> Alignment.End
         else -> Alignment.CenterHorizontally
     }
 
