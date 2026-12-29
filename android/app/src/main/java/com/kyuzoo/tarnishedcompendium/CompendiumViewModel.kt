@@ -40,6 +40,8 @@ data class UiState(
     val foesRank: String = "all",
     val foesStatus: String = "all",
     val foesArea: Int = 0,
+    val foesDiff: Int = 0,
+    val foesOrder: String = "progression",
     val foesPage: Int = 1,
     val foesPageSize: Int = HuntRules.DEFAULT_PAGE_SIZE,
     val armKind: String = "weapons",
@@ -128,10 +130,20 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setFoesRank(value: String) = update { it.copy(foesRank = value, foesPage = 1) }
     fun setFoesStatus(value: String) = update { it.copy(foesStatus = value, foesPage = 1) }
     fun setFoesArea(value: Int) = update { it.copy(foesArea = value, foesPage = 1) }
+    fun setFoesDiff(value: Int) = update { it.copy(foesDiff = value, foesPage = 1) }
+    fun setFoesOrder(value: String) = update { it.copy(foesOrder = value, foesPage = 1) }
     fun setFoesPage(page: Int) = update { it.copy(foesPage = page.coerceAtLeast(1)) }
     fun setFoesPageSize(size: Int) = update { it.copy(foesPageSize = size, foesPage = 1) }
     fun clearFoeFilters() = update {
-        it.copy(foesQuery = "", foesRank = "all", foesStatus = "all", foesArea = 0, foesPage = 1)
+        it.copy(
+            foesQuery = "",
+            foesRank = "all",
+            foesStatus = "all",
+            foesArea = 0,
+            foesDiff = 0,
+            foesOrder = "progression",
+            foesPage = 1
+        )
     }
 
     fun viewSlainFoes() = update {
@@ -141,6 +153,8 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             foesRank = "all",
             foesStatus = "slain",
             foesArea = 0,
+            foesDiff = 0,
+            foesOrder = "progression",
             foesPage = 1,
             overlayBossId = null,
             overlayItemId = null

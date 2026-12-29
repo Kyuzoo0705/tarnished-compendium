@@ -195,11 +195,6 @@ private fun ArmoryListPane(
     val originOptions = remember {
         listOf("all" to "All origins", "base" to "Base game", "dlc" to "Shadow of the Erdtree")
     }
-    val originLabel = when (state.armDlc) {
-        "base" -> "Base game"
-        "dlc" -> "Shadow of the Erdtree"
-        else -> "All origins"
-    }
     val allSetsCount = remember(armory) {
         ArmorGroups.group(armory.armors).count { it.isSet }
     }
@@ -228,19 +223,26 @@ private fun ArmoryListPane(
                 kind = state.armKind,
                 onSelect = vm::setArmKind
             )
-            Spacer(Modifier.height(6.dp))
-            FilterChipRow {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 DropdownChoice(
-                    label = if (state.armCat == "all") "All categories" else state.armCat,
+                    label = "Category",
                     options = catOptions,
+                    selected = state.armCat,
                     onSelect = vm::setArmCat,
-                    selected = state.armCat
+                    iconRes = R.drawable.ic_filter,
+                    modifier = Modifier.weight(1f)
                 )
                 DropdownChoice(
-                    label = originLabel,
+                    label = "Origin",
                     options = originOptions,
+                    selected = state.armDlc,
                     onSelect = vm::setArmDlc,
-                    selected = state.armDlc
+                    iconRes = R.drawable.ic_map,
+                    modifier = Modifier.weight(1f)
                 )
             }
             if (state.armKind == "armors") {

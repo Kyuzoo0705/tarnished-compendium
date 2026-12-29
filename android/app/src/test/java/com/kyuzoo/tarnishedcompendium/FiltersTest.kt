@@ -22,7 +22,9 @@ class FiltersTest {
         location: String = "Somewhere",
         type: String = "Field Boss",
         region: String = "limgrave",
-        tab: Int = 1
+        tab: Int = 1,
+        diff: Int = 2,
+        order: Int = 1
     ) = Boss(
         id = id,
         n = 1,
@@ -35,11 +37,11 @@ class FiltersTest {
         master = master,
         x = 0.0,
         y = 0.0,
-        diff = 2,
+        diff = diff,
         runes = 1000,
         tags = emptyList(),
         tip = BossTip(),
-        order = 1,
+        order = order,
         route = "",
         guide = BossGuide(),
         loreDesc = "",
@@ -67,6 +69,33 @@ class FiltersTest {
         assertEquals(listOf("r002", "r003"), FoeFilters.apply(bosses, killed, regions, "shardbearer", "all", "all", 0).map { it.id })
         assertEquals(listOf("r003"), FoeFilters.apply(bosses, killed, regions, "  RAUH ", "all", "all", 0).map { it.id })
         assertTrue(FoeFilters.apply(bosses, killed, regions, "nobody", "all", "all", 0).isEmpty())
+    }
+
+    @Test
+    fun difficultyFilterAndOrderingMatchTheWebsite() {
+        val list = listOf(
+            boss("a", "Alpha", diff = 2, order = 3),
+            boss("b", "Beta", diff = 5, order = 1),
+            boss("c", "Gamma", diff = 2, order = 2),
+            boss("d", "Delta", diff = 5, order = 4)
+        )
+        fun ids(order: String, difficulty: Int = 0) = FoeFilters.apply(
+            list,
+            emptySet(),
+            regions,
+            "",
+            "all",
+            "all",
+            0,
+            difficulty = difficulty,
+            order = order
+        ).map { it.id }
+
+        assertEquals(listOf("b", "c", "a", "d"), ids("progression"))
+        assertEquals(listOf("b", "d"), ids("progression", difficulty = 5))
+        assertEquals(listOf("b", "d", "c", "a"), ids("diff-desc"))
+        assertEquals(listOf("c", "a", "b", "d"), ids("diff-asc"))
+        assertEquals(listOf("a", "b", "d", "c"), ids("name"))
     }
 
     @Test

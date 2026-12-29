@@ -30,16 +30,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -72,6 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyuzoo.tarnishedcompendium.R
@@ -391,63 +391,87 @@ fun ProgressBar(
 fun <T> DropdownChoice(
     label: String,
     options: List<Pair<T, String>>,
+    selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
-    selected: T? = null
+    iconRes: Int? = null,
+    showLabel: Boolean = true,
+    fillWidth: Boolean = true
 ) {
     var open by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(10.dp)
     val motion = LocalMotionEnabled.current
     val chevronTurn by animateFloatAsState(
         targetValue = if (open) 180f else 0f,
         animationSpec = tween(if (motion) 180 else 0),
         label = "dropdownChevron"
     )
-    Box(modifier, contentAlignment = Alignment.CenterStart) {
-        Box(
-            modifier = Modifier
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .semantics { role = Role.Button }
-                .clickable(onClickLabel = "Open $label menu") { open = true },
-            contentAlignment = Alignment.CenterStart
-        ) {
-            Row(
-                modifier = Modifier
-                    .height(36.dp)
-                    .clip(shape)
-                    .background(CardBrush, shape)
-                    .border(1.dp, if (open) Gold else LineSoft, shape)
-                    .padding(start = 12.dp, end = 5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+    val selectedLabel = options.firstOrNull { it.first == selected }?.second
+        ?: options.firstOrNull()?.second.orEmpty()
+    val fieldShape = RoundedCornerShape(6.dp)
+    val itemShape = RoundedCornerShape(5.dp)
+    Box(modifier = modifier) {
+        Column(modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier) {
+            if (showLabel) {
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 12.sp,
-                        letterSpacing = 0.2.sp,
-                        fontWeight = FontWeight.Medium
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.sp,
+                        lineHeight = 11.sp,
+                        letterSpacing = 1.4.sp,
+                        fontWeight = FontWeight.SemiBold
                     ),
-                    color = if (open) GoldHi else Bone,
+                    color = if (open) Gold else Ash,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
                 )
-                Box(
+            }
+            Box(
+                modifier = Modifier
+                    .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                    .heightIn(min = 48.dp)
+                    .clip(fieldShape)
+                    .semantics { role = Role.Button }
+                    .clickable(role = Role.Button, onClickLabel = "Open $label menu") { open = true },
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Row(
                     modifier = Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(if (open) Gold else GoldSoft, CircleShape)
-                        .border(1.dp, if (open) GoldHi else GoldLine, CircleShape),
-                    contentAlignment = Alignment.Center
+                        .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                        .height(40.dp)
+                        .clip(fieldShape)
+                        .background(CardBrush, fieldShape)
+                        .border(1.dp, if (open) Gold else GoldLine, fieldShape)
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
+                    if (iconRes != null) {
+                        Icon(
+                            painter = painterResource(iconRes),
+                            contentDescription = null,
+                            tint = if (open) GoldHi else Gold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    Text(
+                        text = selectedLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 12.5.sp,
+                            letterSpacing = 0.2.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = if (open) GoldHi else Bone,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = if (fillWidth) Modifier.weight(1f) else Modifier
+                    )
                     Icon(
                         painter = painterResource(R.drawable.ic_chev_down),
                         contentDescription = null,
-                        tint = if (open) GoldInk else GoldHi,
+                        tint = if (open) GoldHi else Gold,
                         modifier = Modifier
-                            .size(14.dp)
+                            .size(13.dp)
                             .graphicsLayer { rotationZ = chevronTurn }
                     )
                 }
@@ -456,48 +480,57 @@ fun <T> DropdownChoice(
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
-            modifier = Modifier.widthIn(min = 224.dp),
-            shape = RoundedCornerShape(12.dp),
-            containerColor = Color(0xFF1A140E),
+            modifier = Modifier
+                .widthIn(min = 240.dp, max = 336.dp)
+                .heightIn(max = 316.dp)
+                .padding(horizontal = 6.dp),
+            offset = DpOffset(0.dp, 4.dp),
+            shape = RoundedCornerShape(7.dp),
+            containerColor = Color(0xFF17120D),
             tonalElevation = 0.dp,
-            shadowElevation = 14.dp,
+            shadowElevation = 16.dp,
             border = BorderStroke(1.dp, GoldLine)
         ) {
-            options.forEach { (value, text) ->
+            options.forEachIndexed { index, (value, text) ->
+                if (index > 0) Spacer(Modifier.height(4.dp))
                 val isSelected = value == selected
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            ),
-                            color = if (isSelected) GoldHi else Bone,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    trailingIcon = if (isSelected) {
-                        {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Selected",
-                                tint = GoldHi,
-                                modifier = Modifier.size(16.dp)
-                            )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(itemShape)
+                        .background(if (isSelected) GoldSoft else Panel, itemShape)
+                        .border(1.dp, if (isSelected) Gold else LineSoft, itemShape)
+                        .selectable(selected = isSelected, role = Role.RadioButton) {
+                            open = false
+                            onSelect(value)
                         }
-                    } else {
-                        null
-                    },
-                    colors = MenuDefaults.itemColors(textColor = Bone, trailingIconColor = GoldHi),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    onClick = {
-                        open = false
-                        onSelect(value)
+                        .padding(horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 13.sp,
+                            lineHeight = 17.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            letterSpacing = 0.2.sp
+                        ),
+                        color = if (isSelected) GoldHi else Bone,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (isSelected) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_check),
+                            contentDescription = "Selected",
+                            tint = GoldHi,
+                            modifier = Modifier.size(15.dp)
+                        )
                     }
-                )
+                }
             }
         }
     }
@@ -583,10 +616,12 @@ fun <T> PaginationBar(
                 modifier = Modifier.weight(1f)
             )
             DropdownChoice(
-                label = "${page.pageSize} / page",
+                label = "Per page",
                 options = HuntRules.PAGE_SIZE_OPTIONS.map { it to "$it per page" },
+                selected = page.pageSize,
                 onSelect = onPageSize,
-                selected = page.pageSize
+                showLabel = false,
+                fillWidth = false
             )
         }
         if (page.totalPages > 1) {
@@ -752,9 +787,10 @@ fun DeathsStepper(
     onDelta: (Int) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "Deaths",
-    compact: Boolean = false
+    compact: Boolean = false,
+    showLabel: Boolean = !compact
 ) {
-    val shape = RoundedCornerShape(if (compact) 7.dp else 8.dp)
+    val shape = RoundedCornerShape(if (compact) 9.dp else 10.dp)
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
     val stepWidth = 48.dp
@@ -762,8 +798,8 @@ fun DeathsStepper(
         modifier = modifier
             .height(48.dp)
             .clip(shape)
-            .background(Ink, shape)
-            .border(1.dp, LineSoft, shape),
+            .background(Brush.verticalGradient(listOf(PanelTop, Ink)), shape)
+            .border(1.dp, GoldLine, shape),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -783,33 +819,39 @@ fun DeathsStepper(
                 painterResource(R.drawable.ic_minus),
                 contentDescription = null,
                 tint = if (deaths > 0) BoneDim else GoldLine,
-                modifier = Modifier.size(if (compact) 15.dp else 17.dp)
+                modifier = Modifier.size(if (compact) 14.dp else 16.dp)
             )
         }
+        Box(Modifier.width(1.dp).height(24.dp).background(LineSoft))
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.widthIn(min = if (compact) 26.dp else 34.dp)
+            modifier = Modifier
+                .widthIn(min = if (showLabel) 38.dp else 30.dp)
+                .padding(horizontal = if (showLabel) 6.dp else 0.dp)
         ) {
             Text(
                 text = deaths.toString(),
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = if (compact) 13.5.sp else 15.sp,
-                    lineHeight = if (compact) 15.sp else 17.sp
+                    fontSize = if (compact) 15.sp else 17.sp,
+                    lineHeight = if (compact) 16.sp else 18.sp
                 ),
-                color = if (deaths > 0) Bone else BoneDim,
+                color = if (deaths > 0) GoldHi else BoneDim,
                 maxLines = 1
             )
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 6.5.sp,
-                    letterSpacing = 0.8.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = Ash,
-                maxLines = 1
-            )
+            if (showLabel) {
+                Text(
+                    text = label.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 6.5.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Ash,
+                    maxLines = 1
+                )
+            }
         }
+        Box(Modifier.width(1.dp).height(24.dp).background(LineSoft))
         Box(
             modifier = Modifier
                 .size(width = stepWidth, height = 48.dp)
@@ -827,7 +869,7 @@ fun DeathsStepper(
                 painterResource(R.drawable.ic_plus),
                 contentDescription = null,
                 tint = GoldHi,
-                modifier = Modifier.size(if (compact) 15.dp else 17.dp)
+                modifier = Modifier.size(if (compact) 14.dp else 16.dp)
             )
         }
     }

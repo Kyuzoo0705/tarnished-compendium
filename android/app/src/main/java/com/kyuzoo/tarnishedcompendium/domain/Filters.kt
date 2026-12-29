@@ -10,14 +10,17 @@ object FoeFilters {
         query: String,
         rank: String,
         status: String,
-        areaTab: Int
+        areaTab: Int,
+        difficulty: Int = 0,
+        order: String = "progression"
     ): List<Boss> {
         val q = query.trim().lowercase()
-        return bosses.filter { b ->
+        val filtered = bosses.filter { b ->
             if (rank == "main" && !b.isMain) return@filter false
             if (rank == "mini" && b.isMain) return@filter false
             if (rank == "dlc" && !b.isDlc) return@filter false
             if (areaTab > 0 && b.tab != areaTab) return@filter false
+            if (difficulty in 1..5 && b.diff != difficulty) return@filter false
             val isKilled = b.id in killed
             if (status == "slain" && !isKilled) return@filter false
             if (status == "left" && isKilled) return@filter false
@@ -31,6 +34,21 @@ object FoeFilters {
                 if (!haystack.contains(q)) return@filter false
             }
             true
+        }
+        return when (order) {
+            "diff-desc" -> filtered.sortedWith(
+                compareByDescending<Boss> { it.diff }.thenBy { it.order }
+            )
+            "diff-asc" -> filtered.sortedWith(
+                compareBy<Boss> { it.diff }.thenBy { it.order }
+            )
+            "region" -> filtered.sortedWith(
+                compareBy<Boss> { it.tab }.thenBy { it.order }
+            )
+            "name" -> filtered.sortedWith(
+                compareBy<Boss> { it.name.lowercase() }.thenBy { it.order }
+            )
+            else -> filtered.sortedBy { it.order }
         }
     }
 }

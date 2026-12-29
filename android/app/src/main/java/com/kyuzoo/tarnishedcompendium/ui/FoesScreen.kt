@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
+import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.domain.FoeFilters
@@ -54,6 +55,8 @@ fun FoesScreen(
         state.foesRank,
         state.foesStatus,
         state.foesArea,
+        state.foesDiff,
+        state.foesOrder,
         state.hideSlain
     ) {
         val base = FoeFilters.apply(
@@ -63,7 +66,9 @@ fun FoesScreen(
             query = state.foesQuery,
             rank = state.foesRank,
             status = state.foesStatus,
-            areaTab = state.foesArea
+            areaTab = state.foesArea,
+            difficulty = state.foesDiff,
+            order = state.foesOrder
         )
         // The explicit "Slain" status wins so links such as Hunt > Slain foes still work.
         if (state.hideSlain && state.foesStatus != "slain") {
@@ -144,25 +149,48 @@ private fun FoesListPane(
     val listState = rememberLazyListState()
     val motion = LocalMotionEnabled.current
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
-        state.foesStatus != "all" || state.foesArea != 0
+        state.foesStatus != "all" || state.foesArea != 0 ||
+        state.foesDiff != 0 || state.foesOrder != "progression"
     LaunchedEffect(
         page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus,
-        state.foesArea, state.hideSlain
+        state.foesArea, state.foesDiff, state.foesOrder, state.hideSlain
     ) {
         if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
     }
 
-    val areaLabel = if (state.foesArea == 0) {
-        "All areas"
-    } else {
-        val tab = data.tabById[state.foesArea]
-        "Area ${romanTab(state.foesArea)} · ${shortTabName(state.foesArea, tab?.name ?: "")}"
-    }
     val areaOptions = remember(data) {
         listOf(0 to "All areas") + data.tabs.map { tab ->
             tab.id to "${romanTab(tab.id)} · ${shortTabName(tab.id, tab.name)}"
         }
     }
+    val typeOptions = remember(data) {
+        listOf(
+            "all" to "All foes (${data.bosses.size})",
+            "main" to "Main bosses (${data.meta.mains})",
+            "mini" to "Mini-bosses (${data.meta.minis})",
+            "dlc" to "DLC bosses (${data.meta.dlc})"
+        )
+    }
+    val statusOptions = listOf(
+        "all" to "Any status",
+        "left" to "Still standing",
+        "slain" to "Slain"
+    )
+    val difficultyOptions = listOf(
+        0 to "Any difficulty",
+        1 to "I · First steps",
+        2 to "II · Seasoned",
+        3 to "III · Formidable",
+        4 to "IV · Brutal",
+        5 to "V · Legendary"
+    )
+    val orderOptions = listOf(
+        "progression" to "Story order",
+        "diff-desc" to "Hardest first",
+        "diff-asc" to "Gentlest first",
+        "region" to "Region order",
+        "name" to "Name A–Z"
+    )
     val remain = (data.bosses.size - state.killed.size).coerceAtLeast(0)
 
     Column(modifier = modifier) {
@@ -177,25 +205,61 @@ private fun FoesListPane(
                 onValueChange = vm::setFoesQuery,
                 placeholder = "Search bosses, locations, types…"
             )
-            FilterChipRow {
-                ChoiceChip("All (${data.bosses.size})", state.foesRank == "all", { vm.setFoesRank("all") })
-                ChoiceChip("Main (${data.meta.mains})", state.foesRank == "main", { vm.setFoesRank("main") })
-                ChoiceChip("Mini (${data.meta.minis})", state.foesRank == "mini", { vm.setFoesRank("mini") })
-                ChoiceChip("DLC (${data.meta.dlc})", state.foesRank == "dlc", { vm.setFoesRank("dlc") })
-            }
-            FilterChipRow {
-                ChoiceChip("Any status", state.foesStatus == "all", { vm.setFoesStatus("all") })
-                ChoiceChip("Still standing", state.foesStatus == "left", { vm.setFoesStatus("left") })
-                ChoiceChip("Slain", state.foesStatus == "slain", { vm.setFoesStatus("slain") })
+            Spacer(Modifier.height(8.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 DropdownChoice(
-                    label = areaLabel,
+                    label = "Area",
                     options = areaOptions,
+                    selected = state.foesArea,
                     onSelect = vm::setFoesArea,
-                    selected = state.foesArea
+                    iconRes = R.drawable.ic_filter,
+                    modifier = Modifier.fillMaxWidth()
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DropdownChoice(
+                        label = "Difficulty",
+                        options = difficultyOptions,
+                        selected = state.foesDiff,
+                        onSelect = vm::setFoesDiff,
+                        iconRes = R.drawable.ic_skull,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DropdownChoice(
+                        label = "Order",
+                        options = orderOptions,
+                        selected = state.foesOrder,
+                        onSelect = vm::setFoesOrder,
+                        iconRes = R.drawable.ic_sort,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DropdownChoice(
+                        label = "Type",
+                        options = typeOptions,
+                        selected = state.foesRank,
+                        onSelect = vm::setFoesRank,
+                        iconRes = R.drawable.ic_armory,
+                        modifier = Modifier.weight(1f)
+                    )
+                    DropdownChoice(
+                        label = "Status",
+                        options = statusOptions,
+                        selected = state.foesStatus,
+                        onSelect = vm::setFoesStatus,
+                        iconRes = R.drawable.ic_tomb,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(

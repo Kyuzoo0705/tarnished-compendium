@@ -273,25 +273,59 @@ fun BossCard(
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 8.dp, top = 5.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column {
+            val markShape = RoundedCornerShape(7.dp)
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(markShape)
+                    .background(if (deaths > 0) CrimsonSoft else Panel, markShape)
+                    .border(
+                        1.dp,
+                        if (deaths > 0) Crimson.copy(alpha = 0.55f) else LineSoft,
+                        markShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_tomb),
+                    contentDescription = null,
+                    tint = if (deaths > 0) CrimsonInk else Ash,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "DEATHS TO THIS FOE",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontSize = 8.sp,
+                        lineHeight = 10.sp,
                         letterSpacing = 1.1.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Ash
+                    color = Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    text = if (deaths == 0) "None recorded yet" else "$deaths recorded",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                    color = BoneDim
+                    text = when (deaths) {
+                        0 -> "None recorded yet"
+                        1 -> "1 death recorded"
+                        else -> "$deaths deaths recorded"
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 11.5.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = if (deaths > 0) Bone else BoneDim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             DeathsStepper(deaths = deaths, onDelta = onDeathDelta, compact = true)
