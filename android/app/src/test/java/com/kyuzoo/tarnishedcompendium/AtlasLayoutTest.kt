@@ -49,7 +49,7 @@ class AtlasLayoutTest {
             points = mapOf(
                 "center" to (500.0 to 250.0),
                 "corner" to (0.0 to 500.0),
-                "outside" to (900.0 to -50.0)
+                "outside" to (1200.0 to -50.0)
             ),
             masterWidth = 1000,
             masterHeight = 500
