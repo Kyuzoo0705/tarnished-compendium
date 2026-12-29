@@ -1,8 +1,8 @@
-# The Tarnished Ledger
+# Tarnished Compendium
 
 **Live site:** <https://kyuzoo0705.github.io/the-tarnished-ledger/>
 
-The Tarnished Ledger is an offline, fan-made Elden Ring boss checklist and atlas for all 358 bosses of *Elden Ring* and *Shadow of the Erdtree* (268 base game, 90 DLC). No build step, no accounts, no tracking — open the page and start hunting.
+Tarnished Compendium is an offline, fan-made Elden Ring boss checklist and atlas for all 358 bosses of *Elden Ring* and *Shadow of the Erdtree* (268 base game, 90 DLC). No build step, no accounts, no tracking — open the page and start hunting.
 
 ## Features
 

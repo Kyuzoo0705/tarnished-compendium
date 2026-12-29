@@ -1,4 +1,4 @@
-/* The Tarnished Ledger — application logic (vanilla JS, no dependencies) */
+/* Tarnished Compendium — application logic (vanilla JS, no dependencies) */
 (function () {
   'use strict';
 
