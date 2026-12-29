@@ -16,7 +16,19 @@ android {
         versionName = "1.0.0"
     }
 
+    signingConfigs {
+        create("sharedDebug") {
+            storeFile = file("tarnished-debug.keystore")
+            storePassword = "tarnished"
+            keyAlias = "tarnished"
+            keyPassword = "tarnished"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("sharedDebug")
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
