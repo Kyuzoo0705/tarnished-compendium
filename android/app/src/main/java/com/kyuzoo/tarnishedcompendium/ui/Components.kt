@@ -107,11 +107,12 @@ private object AssetImageCache {
 fun Modifier.panel(
     shape: Shape = RoundedCornerShape(10.dp),
     selected: Boolean = false,
-    background: Brush = CardBrush
+    background: Brush = CardBrush,
+    borderColor: Color = if (selected) Gold else LineSoft
 ): Modifier = this
     .clip(shape)
     .background(background, shape)
-    .border(1.dp, if (selected) Gold else LineSoft, shape)
+    .border(1.dp, borderColor, shape)
 
 @Composable
 fun AssetImage(

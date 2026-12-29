@@ -8,6 +8,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -44,7 +45,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -63,7 +63,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -71,8 +74,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -88,7 +93,9 @@ import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.NavStyle
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
+import com.kyuzoo.tarnishedcompendium.data.Boss
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
+import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 
 private fun tabIcon(tab: AppTab): Int = when (tab) {
     AppTab.Foes -> R.drawable.ic_skull
@@ -109,32 +116,49 @@ fun AppRoot(vm: CompendiumViewModel) {
     val state = vm.ui.value
     val data = state.data
     var splashDone by remember { mutableStateOf(false) }
-    var started by remember { mutableStateOf(false) }
-    LaunchedEffect(data != null) {
-        if (data != null && !started) {
-            started = true
-            if (state.animations) {
-                delay(1750)
-                splashDone = true
-            } else {
-                splashDone = true
-            }
-        }
+    var slainNoticeId by remember { mutableStateOf<String?>(null) }
+    var seenKilled by remember { mutableStateOf<Set<String>?>(null) }
+
+    LaunchedEffect(Unit) {
+        delay(1750)
+        splashDone = true
     }
+    LaunchedEffect(state.killed, data != null) {
+        if (data == null) return@LaunchedEffect
+        val previous = seenKilled
+        seenKilled = state.killed
+        if (previous == null || !state.animations) return@LaunchedEffect
+        val added = state.killed - previous
+        if (added.size == 1) slainNoticeId = added.first()
+    }
+
     when {
-        state.loading && data == null -> LoadingScreen()
-        data == null -> ErrorScreen(
-            message = state.error ?: "Could not load the compendium data.",
+        data == null && state.error != null -> ErrorScreen(
+            message = state.error,
             onRetry = vm::load
         )
-        else -> Box(modifier = Modifier.fillMaxSize()) {
-            LoadedApp(data = data, state = state, vm = vm)
-            AnimatedVisibility(
-                visible = state.animations && !splashDone,
-                enter = EnterTransition.None,
-                exit = fadeOut(tween(420))
-            ) {
-                SplashScreen(onSkip = { splashDone = true })
+        else -> Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
+            if (data != null) {
+                LoadedApp(data = data, state = state, vm = vm)
+            }
+            if (state.animations) {
+                AnimatedVisibility(
+                    visible = !splashDone || data == null,
+                    enter = EnterTransition.None,
+                    exit = fadeOut(tween(420))
+                ) {
+                    SplashScreen(onSkip = { splashDone = true })
+                }
+            }
+            val noticeBoss = slainNoticeId?.let { data?.bossById?.get(it) }
+            if (noticeBoss != null && state.animations) {
+                SlainBanner(
+                    boss = noticeBoss,
+                    onFinished = {
+                        if (slainNoticeId == noticeBoss.id) slainNoticeId = null
+                    },
+                    modifier = Modifier.fillMaxSize().zIndex(20f)
+                )
             }
         }
     }
@@ -286,28 +310,200 @@ private fun SplashScreen(onSkip: () -> Unit) {
 }
 
 @Composable
-private fun LoadingScreen() {
+private fun SlainBanner(
+    boss: Boss,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progress = remember(boss.id) { Animatable(0f) }
+    LaunchedEffect(boss.id) {
+        progress.animateTo(1f, tween(1750, easing = LinearEasing))
+        onFinished()
+    }
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val kickerSize = (widthDp * 0.046f).coerceIn(17f, 34f).sp
+    val nameSize = (widthDp * 0.024f).coerceIn(17f, 24f).sp
+    val rewardSize = (widthDp * 0.017f).coerceIn(12f, 16f).sp
+    val kicker = if (boss.isMain) "Great Enemy Felled" else "Enemy Felled"
+    val runes = boss.runes?.takeIf { it > 0 }
+
     Box(
-        modifier = Modifier.fillMaxSize().background(ScreenBrush),
+        modifier = modifier
+            .padding(horizontal = 12.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         contentAlignment = Alignment.Center
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandMark(48.dp)
-            Spacer(Modifier.height(16.dp))
-            CircularProgressIndicator(
-                color = GoldHi,
-                trackColor = GoldSoft,
-                strokeWidth = 3.dp,
-                modifier = Modifier.size(34.dp)
+        Box(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxWidth()
+                .graphicsLayer { alpha = bannerAlpha(progress.value) },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val t = progress.value
+                        val band = FastOutSlowInEasing.transform((t / 0.16f).coerceIn(0f, 1f))
+                        scaleX = 0.72f + 0.28f * band
+                        scaleY = 0.40f + 0.60f * band
+                    }
+                    .drawBehind {
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Color(0xE60A0806),
+                                    Color(0xF20A0806),
+                                    Color(0xE60A0806),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x59842C20), Color.Transparent),
+                                center = Offset(size.width * 0.5f, size.height * 0.5f),
+                                radius = maxOf(size.width * 0.55f, size.height * 0.95f)
+                            )
+                        )
+                        val hairline = Brush.horizontalGradient(
+                            listOf(
+                                Color.Transparent,
+                                GoldHi.copy(alpha = 0.35f),
+                                Color.Transparent
+                            )
+                        )
+                        val hair = 1.dp.toPx()
+                        drawRect(
+                            brush = hairline,
+                            topLeft = Offset(0f, 0f),
+                            size = Size(size.width, hair)
+                        )
+                        drawRect(
+                            brush = hairline,
+                            topLeft = Offset(0f, size.height - hair),
+                            size = Size(size.width, hair)
+                        )
+                    }
             )
-            Spacer(Modifier.height(14.dp))
-            Text(
-                text = "Opening the compendium…",
-                style = MaterialTheme.typography.bodyMedium,
-                color = BoneDim
-            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                BannerRule(progress = { progress.value })
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    text = kicker.uppercase(),
+                    style = MaterialTheme.typography.displaySmall.copy(
+                        fontFamily = Cinzel,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = kickerSize,
+                        lineHeight = (kickerSize.value * 1.15f).sp,
+                        letterSpacing = 3.sp
+                    ),
+                    color = Color(0xFFF4DCA0),
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.graphicsLayer {
+                        val t = progress.value
+                        val k = FastOutSlowInEasing.transform((t / 0.20f).coerceIn(0f, 1f))
+                        alpha = k
+                        translationY = (1f - k) * 10.dp.toPx()
+                        scaleX = 0.95f + 0.05f * k
+                        scaleY = 0.95f + 0.05f * k
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = boss.name,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = CormorantItalic,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = nameSize,
+                        lineHeight = (nameSize.value * 1.3f).sp,
+                        letterSpacing = 0.5.sp
+                    ),
+                    color = BoneDim,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.graphicsLayer {
+                        val t = progress.value
+                        val n = FastOutSlowInEasing.transform(((t - 0.14f) / 0.16f).coerceIn(0f, 1f))
+                        alpha = n
+                        translationY = (1f - n) * 6.dp.toPx()
+                    }
+                )
+                if (runes != null) {
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        text = "+${formatNumber(runes)} RUNES",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = Jost,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = rewardSize,
+                            lineHeight = (rewardSize.value * 1.2f).sp,
+                            letterSpacing = 1.8.sp
+                        ),
+                        color = GoldHi,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.graphicsLayer {
+                            val t = progress.value
+                            val r = FastOutSlowInEasing.transform(((t - 0.14f) / 0.16f).coerceIn(0f, 1f))
+                            alpha = r
+                            translationY = (1f - r) * 6.dp.toPx()
+                        }
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                BannerRule(progress = { progress.value })
+            }
         }
     }
+}
+
+@Composable
+private fun BannerRule(
+    progress: () -> Float,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .widthIn(max = 300.dp)
+            .fillMaxWidth(0.72f)
+            .height(7.dp)
+            .graphicsLayer {
+                val t = progress()
+                val r = FastOutSlowInEasing.transform((t / 0.22f).coerceIn(0f, 1f))
+                scaleX = r
+                alpha = (t / 0.10f).coerceIn(0f, 1f) * r
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(1.dp)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, GoldHi.copy(alpha = 0.7f), Color.Transparent)
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .size(5.dp)
+                .graphicsLayer { rotationZ = 45f }
+                .background(GoldHi)
+        )
+    }
+}
+
+private fun bannerAlpha(t: Float): Float = when {
+    t < 0.10f -> (t / 0.10f).coerceIn(0f, 1f)
+    t <= 0.78f -> 1f
+    else -> (1f - (t - 0.78f) / 0.22f).coerceIn(0f, 1f)
 }
 
 @Composable
