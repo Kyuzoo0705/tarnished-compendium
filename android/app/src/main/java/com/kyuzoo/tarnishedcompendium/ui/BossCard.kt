@@ -1,5 +1,10 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,9 +26,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,6 +61,36 @@ fun BossCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val motion = LocalMotionEnabled.current
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val killMix by animateFloatAsState(
+        targetValue = if (killed) 1f else 0f,
+        animationSpec = if (motion) spring(dampingRatio = 0.72f, stiffness = 320f) else tween(0),
+        label = "cardKillMix"
+    )
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (killed) 0.55f else 1f,
+        animationSpec = tween(if (motion) 240 else 0),
+        label = "cardThumb"
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (killed) BoneDim else Bone,
+        animationSpec = tween(if (motion) 220 else 0),
+        label = "cardTitle"
+    )
+    val bounce = remember { Animatable(1f) }
+    var lastKilled by remember { mutableStateOf(killed) }
+    LaunchedEffect(killed) {
+        if (lastKilled != killed) {
+            lastKilled = killed
+            if (motion) {
+                bounce.snapTo(1f)
+                bounce.animateTo(1.28f, tween(110))
+                bounce.animateTo(1f, spring(dampingRatio = 0.4f, stiffness = 320f))
+            }
+        }
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -70,7 +114,7 @@ fun BossCard(
                     path = "bosses/${boss.id}.webp",
                     contentDescription = "Artwork of ${boss.name}",
                     modifier = Modifier.fillMaxSize(),
-                    alpha = if (killed) 0.55f else 1f
+                    alpha = thumbAlpha
                 )
                 Row(
                     modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
@@ -96,7 +140,7 @@ fun BossCard(
                         lineHeight = 18.sp,
                         letterSpacing = 0.1.sp
                     ),
-                    color = if (killed) BoneDim else Bone,
+                    color = titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -184,7 +228,10 @@ fun BossCard(
                     .toggleable(
                         value = killed,
                         role = Role.Checkbox,
-                        onValueChange = { onToggleKilled() }
+                        onValueChange = {
+                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleKilled()
+                        }
                     )
                     .semantics {
                         contentDescription = if (killed) {
@@ -199,18 +246,20 @@ fun BossCard(
                 Box(
                     modifier = Modifier
                         .size(30.dp)
+                        .graphicsLayer {
+                            scaleX = bounce.value
+                            scaleY = bounce.value
+                        }
                         .clip(CircleShape)
-                        .then(
-                            if (killed) Modifier.background(GoldGrad, CircleShape)
-                            else Modifier.background(Panel, CircleShape)
-                        )
-                        .border(1.dp, if (killed) GoldHi else GoldLine, CircleShape),
+                        .background(Panel, CircleShape)
+                        .background(GoldGrad, CircleShape, alpha = killMix)
+                        .border(1.dp, lerp(GoldLine, GoldHi, killMix), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
                         contentDescription = null,
-                        tint = if (killed) GoldInk else Ash,
+                        tint = lerp(Ash, GoldInk, killMix),
                         modifier = Modifier.size(15.dp)
                     )
                 }

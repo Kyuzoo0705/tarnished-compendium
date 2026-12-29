@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -46,9 +47,17 @@ val LineSoft = Color(0xFF2A2017)
 val GoldInk = Color(0xFF1B1309)
 val GoldGrad = Brush.verticalGradient(listOf(Color(0xFFE6C77F), Color(0xFFB58B46)))
 val GoldGradSoft = Brush.verticalGradient(listOf(Color(0x33C9A45C), Color(0x0DC9A45C)))
+val CrimsonGrad = Brush.verticalGradient(listOf(Color(0xFFE5796E), Color(0xFFA9332A), Color(0xFF7A221C)))
 val CardBrush = Brush.verticalGradient(listOf(PanelTop, Panel))
 val ScreenBrush = Brush.verticalGradient(listOf(Color(0xFF17110B), Coal, Color(0xFF090705)))
 val FadeBottom = Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent, Ink.copy(alpha = 0.92f)))
+val GlassFill = Brush.verticalGradient(listOf(Color(0xE6261D14), Color(0xD90D0A08)))
+val GlassEdge = Brush.verticalGradient(
+    listOf(GoldHi.copy(alpha = 0.42f), Gold.copy(alpha = 0.14f), Gold.copy(alpha = 0.06f))
+)
+
+val LocalMotionEnabled = compositionLocalOf { true }
+val LocalHapticsEnabled = compositionLocalOf { true }
 
 val Cinzel = FontFamily(
     Font(R.font.cinzel_regular, FontWeight.Normal),

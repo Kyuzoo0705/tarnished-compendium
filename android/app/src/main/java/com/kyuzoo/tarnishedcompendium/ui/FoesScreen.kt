@@ -1,5 +1,7 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,9 +48,15 @@ fun FoesScreen(
 ) {
     val regionNames = remember(data) { data.regions.associate { it.id to it.name } }
     val filtered = remember(
-        data, state.killed, state.foesQuery, state.foesRank, state.foesStatus, state.foesArea
+        data,
+        state.killed,
+        state.foesQuery,
+        state.foesRank,
+        state.foesStatus,
+        state.foesArea,
+        state.hideSlain
     ) {
-        FoeFilters.apply(
+        val base = FoeFilters.apply(
             bosses = data.bosses,
             killed = state.killed,
             regionNames = regionNames,
@@ -57,6 +65,12 @@ fun FoesScreen(
             status = state.foesStatus,
             areaTab = state.foesArea
         )
+        // The explicit "Slain" status wins so links such as Hunt > Slain foes still work.
+        if (state.hideSlain && state.foesStatus != "slain") {
+            base.filter { it.id !in state.killed }
+        } else {
+            base
+        }
     }
     val page = remember(filtered, state.foesPage, state.foesPageSize) {
         HuntRules.paginate(filtered, state.foesPage, state.foesPageSize)
@@ -128,10 +142,12 @@ private fun FoesListPane(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val motion = LocalMotionEnabled.current
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
         state.foesStatus != "all" || state.foesArea != 0
     LaunchedEffect(
-        page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus, state.foesArea
+        page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus,
+        state.foesArea, state.hideSlain
     ) {
         if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
     }
@@ -228,7 +244,13 @@ private fun FoesListPane(
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 EmptyDetail(
                     title = "No foes found",
-                    body = "Try a different name, area or status filter."
+                    body = when {
+                        state.hideSlain && state.killed.size >= data.bosses.size ->
+                            "Every foe is slain. Turn off Hide slain in Settings to review the ledger."
+                        state.hideSlain ->
+                            "No standing foes match these filters. Slain foes are hidden in Settings."
+                        else -> "Try a different name, area or status filter."
+                    }
                 )
             }
         } else {
@@ -240,6 +262,15 @@ private fun FoesListPane(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 items(page.items, key = { it.id }) { boss ->
+                    val enterModifier = if (motion) {
+                        Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                            fadeOutSpec = tween(150)
+                        )
+                    } else {
+                        Modifier
+                    }
                     BossCard(
                         boss = boss,
                         regionName = regionNames[boss.region] ?: boss.region,
@@ -249,7 +280,7 @@ private fun FoesListPane(
                             if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
                         },
                         onToggleKilled = { vm.toggleKilled(boss.id) },
-                        modifier = Modifier.widthIn(max = 760.dp)
+                        modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
                     )
                 }
             }

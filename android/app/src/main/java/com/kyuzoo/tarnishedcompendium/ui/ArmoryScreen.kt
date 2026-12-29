@@ -1,9 +1,12 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,13 +44,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
@@ -155,6 +157,7 @@ private fun ArmoryListPane(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val motion = LocalMotionEnabled.current
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" || state.armDlc != "all"
     LaunchedEffect(page.page, state.armPageSize, state.armQuery, state.armCat, state.armDlc, state.armKind) {
         if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
@@ -245,13 +248,22 @@ private fun ArmoryListPane(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 items(page.items, key = { it.id }) { item ->
+                    val enterModifier = if (motion) {
+                        Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                            fadeOutSpec = tween(150)
+                        )
+                    } else {
+                        Modifier
+                    }
                     GearCard(
                         item = item,
                         selected = dualPane && state.selectedItemId == item.id,
                         onClick = {
                             if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                         },
-                        modifier = Modifier.widthIn(max = 760.dp)
+                        modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
                     )
                 }
             }
@@ -586,60 +598,57 @@ fun ItemOverlay(
     item: GearItem,
     onDismiss: () -> Unit
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScreenBrush)
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
-        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+        ) {
+            Row(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
+                IconButton(
+                    onClick = onDismiss,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .padding(horizontal = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Panel, CircleShape)
+                        .border(1.dp, LineSoft, CircleShape)
                 ) {
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(Panel, CircleShape)
-                            .border(1.dp, LineSoft, CircleShape)
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_chev_left),
-                            contentDescription = "Close item details",
-                            tint = Bone
-                        )
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "Armory",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Bone,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        painterResource(R.drawable.ic_chev_left),
+                        contentDescription = "Close item details",
+                        tint = Bone
                     )
-                    if (item.dlc) {
-                        TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
-                    }
                 }
-                GearDetail(
-                    item = item,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Armory",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Bone,
+                    modifier = Modifier.weight(1f)
                 )
+                if (item.dlc) {
+                    TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
+                }
             }
+            GearDetail(
+                item = item,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+            )
         }
     }
 }

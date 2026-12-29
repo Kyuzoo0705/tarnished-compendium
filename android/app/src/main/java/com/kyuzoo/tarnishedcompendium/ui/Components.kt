@@ -4,6 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,6 +34,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -47,6 +52,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -164,9 +171,19 @@ fun ProgressRing(
 ) {
     val clamped = progress.coerceIn(0f, 1f)
     val large = size >= 60.dp
+    val motion = LocalMotionEnabled.current
+    val animated = animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(
+            durationMillis = if (motion) 650 else 0,
+            easing = FastOutSlowInEasing
+        ),
+        label = "progressRing"
+    )
+    val shown = if (motion) animated.value else clamped
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
-            progress = { clamped },
+            progress = { shown },
             modifier = Modifier.fillMaxSize(),
             color = GoldHi,
             trackColor = GoldLine.copy(alpha = 0.5f),
@@ -174,7 +191,7 @@ fun ProgressRing(
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = label ?: "${(clamped * 100f).roundToInt()}%",
+                text = label ?: "${(shown * 100f).roundToInt()}%",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = if (large) 17.sp else 9.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -286,6 +303,12 @@ fun ChoiceChip(
     leading: (@Composable () -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(6.dp)
+    val motion = LocalMotionEnabled.current
+    val mix by animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = if (motion) spring(dampingRatio = 0.78f, stiffness = 420f) else tween(0),
+        label = "chipMix"
+    )
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
@@ -300,9 +323,14 @@ fun ChoiceChip(
         Row(
             modifier = Modifier
                 .height(32.dp)
+                .graphicsLayer {
+                    scaleX = 0.96f + mix * 0.04f
+                    scaleY = 0.96f + mix * 0.04f
+                }
                 .clip(shape)
-                .then(if (selected) Modifier.background(GoldGrad, shape) else Modifier.background(Panel, shape))
-                .border(1.dp, if (selected) GoldHi else LineSoft, shape)
+                .background(Panel, shape)
+                .background(GoldGrad, shape, alpha = mix)
+                .border(1.dp, lerp(LineSoft, GoldHi, mix), shape)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -315,12 +343,42 @@ fun ChoiceChip(
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                     letterSpacing = 0.3.sp
                 ),
-                color = if (selected) GoldInk else BoneDim,
+                color = lerp(BoneDim, GoldInk, mix),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         }
     }
+}
+
+@Composable
+fun ProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Dp = 5.dp,
+    color: Color = GoldHi,
+    trackColor: Color = GoldSoft
+) {
+    val clamped = progress.coerceIn(0f, 1f)
+    val motion = LocalMotionEnabled.current
+    val animated by animateFloatAsState(
+        targetValue = clamped,
+        animationSpec = tween(
+            durationMillis = if (motion) 700 else 0,
+            easing = FastOutSlowInEasing
+        ),
+        label = "progressBar"
+    )
+    val shown = if (motion) animated else clamped
+    LinearProgressIndicator(
+        progress = { shown },
+        modifier = modifier
+            .fillMaxWidth()
+            .height(height)
+            .clip(RoundedCornerShape(height / 2)),
+        color = color,
+        trackColor = trackColor
+    )
 }
 
 @Composable

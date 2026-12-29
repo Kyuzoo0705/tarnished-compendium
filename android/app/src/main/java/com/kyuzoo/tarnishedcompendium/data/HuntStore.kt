@@ -44,9 +44,39 @@ class HuntStore(context: Context) {
         prefs.edit().putInt(KEY_TITLE, index).apply()
     }
 
+    fun loadNavStyle(): String = prefs.getString(KEY_NAV_STYLE, "Pill") ?: "Pill"
+    fun saveNavStyle(value: String) {
+        prefs.edit().putString(KEY_NAV_STYLE, value).apply()
+    }
+
+    fun loadAnimations(): Boolean = prefs.getBoolean(KEY_ANIMATIONS, true)
+    fun saveAnimations(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
+    }
+
+    fun loadHaptics(): Boolean = prefs.getBoolean(KEY_HAPTICS, true)
+    fun saveHaptics(value: Boolean) {
+        prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+    }
+
+    fun loadHideSlain(): Boolean = prefs.getBoolean(KEY_HIDE_SLAIN, false)
+    fun saveHideSlain(value: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_SLAIN, value).apply()
+    }
+
+    fun loadPageSize(): Int = prefs.getInt(KEY_PAGE_SIZE, 24)
+    fun savePageSize(value: Int) {
+        prefs.edit().putInt(KEY_PAGE_SIZE, value).apply()
+    }
+
     private companion object {
         const val KEY_KILLED = "killed_v1"
         const val KEY_DEATHS = "deaths_v1"
         const val KEY_TITLE = "announced_title_v1"
+        const val KEY_NAV_STYLE = "nav_style_v1"
+        const val KEY_ANIMATIONS = "animations_v1"
+        const val KEY_HAPTICS = "haptics_v1"
+        const val KEY_HIDE_SLAIN = "hide_slain_v1"
+        const val KEY_PAGE_SIZE = "page_size_v1"
     }
 }

@@ -1,9 +1,18 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,22 +44,29 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.data.Boss
 
@@ -92,6 +108,40 @@ fun BossDossier(
     modifier: Modifier = Modifier,
     onClose: (() -> Unit)? = null
 ) {
+    val motion = LocalMotionEnabled.current
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val tick: () -> Unit = {
+        if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+    val heroDrift = if (motion) {
+        val transition = rememberInfiniteTransition(label = "heroDrift")
+        val drift by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 1.06f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(14000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "heroScale"
+        )
+        drift
+    } else {
+        1f
+    }
+    val bounce = remember { Animatable(1f) }
+    var lastKilled by remember(boss.id) { mutableStateOf(killed) }
+    LaunchedEffect(boss.id, killed) {
+        if (lastKilled != killed) {
+            lastKilled = killed
+            if (motion && killed) {
+                bounce.snapTo(1f)
+                bounce.animateTo(1.08f, tween(120))
+                bounce.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 320f))
+            }
+        }
+    }
+
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -109,7 +159,10 @@ fun BossDossier(
             AssetImage(
                 path = "bosses/${boss.id}.webp",
                 contentDescription = "Artwork of ${boss.name}",
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    scaleX = heroDrift
+                    scaleY = heroDrift
+                },
                 contentScale = ContentScale.Crop
             )
             Box(Modifier.fillMaxSize().background(HeroScrim))
@@ -232,6 +285,10 @@ fun BossDossier(
                 modifier = Modifier
                     .weight(1f)
                     .height(52.dp)
+                    .graphicsLayer {
+                        scaleX = bounce.value
+                        scaleY = bounce.value
+                    }
                     .clip(actionShape)
                     .then(
                         if (killed) Modifier.background(GoldSoft, actionShape)
@@ -241,7 +298,10 @@ fun BossDossier(
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (killed) "Mark as not slain" else "Mark as slain",
-                        onClick = onToggleKilled
+                        onClick = {
+                            tick()
+                            onToggleKilled()
+                        }
                     ),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
@@ -580,6 +640,8 @@ private fun DeathsControl(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier = modifier
             .height(52.dp)
@@ -589,7 +651,10 @@ private fun DeathsControl(
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
-            onClick = { onDelta(-1) },
+            onClick = {
+                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelta(-1)
+            },
             enabled = deaths > 0,
             modifier = Modifier.size(48.dp)
         ) {
@@ -625,7 +690,10 @@ private fun DeathsControl(
             )
         }
         IconButton(
-            onClick = { onDelta(1) },
+            onClick = {
+                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onDelta(1)
+            },
             modifier = Modifier.size(48.dp)
         ) {
             Icon(
@@ -768,39 +836,36 @@ fun BossOverlay(
     onDismiss: () -> Unit
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 720
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScreenBrush)
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
-        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
-            Column(
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            BossDossier(
+                boss = boss,
+                regionName = regionName,
+                tabName = tabName,
+                totalBosses = totalBosses,
+                killed = killed,
+                deaths = deaths,
+                onToggleKilled = onToggleKilled,
+                onDeathDelta = onDeathDelta,
+                onShowOnMap = onShowOnMap,
+                onClose = onDismiss,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                BossDossier(
-                    boss = boss,
-                    regionName = regionName,
-                    tabName = tabName,
-                    totalBosses = totalBosses,
-                    killed = killed,
-                    deaths = deaths,
-                    onToggleKilled = onToggleKilled,
-                    onDeathDelta = onDeathDelta,
-                    onShowOnMap = onShowOnMap,
-                    onClose = onDismiss,
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(max = if (wide) 720.dp else 2000.dp)
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                )
-            }
+                    .weight(1f)
+                    .widthIn(max = if (wide) 720.dp else 2000.dp)
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+            )
         }
     }
 }

@@ -1,14 +1,36 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -20,6 +42,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,13 +55,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -45,6 +82,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -55,6 +93,10 @@ import com.kyuzoo.tarnishedcompendium.data.Boss
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.MapTab
 import com.kyuzoo.tarnishedcompendium.domain.AtlasLayout
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun AtlasScreen(
@@ -74,6 +116,7 @@ fun AtlasScreen(
         ?.let { data.bossById[it] }
         ?.takeIf { it.tab == tab.id }
     val slainHere = bosses.count { it.id in state.killed }
+    val motion = LocalMotionEnabled.current
 
     val atlasPane: @Composable (Modifier) -> Unit = { paneModifier ->
         Column(
@@ -139,20 +182,35 @@ fun AtlasScreen(
                 }
             }
             Spacer(Modifier.height(10.dp))
-            if (selected != null) {
-                SelectedPinCard(
-                    boss = selected,
-                    regionName = regionNames[selected.region] ?: selected.region,
-                    killed = selected.id in state.killed,
-                    onOpen = { vm.openBossOverlay(selected.id) },
-                    onToggleKilled = { vm.toggleKilled(selected.id) }
-                )
-            } else {
-                Text(
-                    text = "Tap a pin to inspect a boss. Filled gold pins are slain; hollow pins are still standing.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
-                    color = Ash
-                )
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = {
+                    if (!motion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(200)) + slideInVertically(tween(260)) { it / 3 } +
+                            scaleIn(initialScale = 0.96f)) togetherWith fadeOut(tween(140))
+                    }
+                },
+                contentKey = { it?.id ?: "none" },
+                label = "pinCard"
+            ) { boss ->
+                if (boss != null) {
+                    SelectedPinCard(
+                        boss = boss,
+                        regionName = regionNames[boss.region] ?: boss.region,
+                        killed = boss.id in state.killed,
+                        onOpen = { vm.openBossOverlay(boss.id) },
+                        onToggleKilled = { vm.toggleKilled(boss.id) }
+                    )
+                } else {
+                    Text(
+                        text = "Tap a pin to inspect a boss. Gold pins are still standing; crimson pins are slain. " +
+                            "Main bosses are diamonds, mini-bosses are dots.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 17.sp),
+                        color = Ash
+                    )
+                }
             }
             Spacer(Modifier.height(6.dp))
             Row(
@@ -160,9 +218,9 @@ fun AtlasScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.padding(vertical = 6.dp)
             ) {
-                LegendMarker(filled = false, label = "Still standing")
-                LegendMarker(filled = true, label = "Slain")
-                LegendMarker(filled = false, label = "Main boss", large = true)
+                LegendMarker(label = "Main boss", main = true)
+                LegendMarker(label = "Mini-boss")
+                LegendMarker(label = "Slain", slain = true)
             }
             Spacer(Modifier.height(10.dp))
         }
@@ -212,6 +270,54 @@ private fun MapPlate(
     onPinClick: (Boss) -> Unit
 ) {
     val shape = RoundedCornerShape(10.dp)
+    val density = LocalDensity.current
+    val motion = LocalMotionEnabled.current
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var viewport by remember { mutableStateOf(IntSize.Zero) }
+    var scale by remember(tab.id) { mutableFloatStateOf(1f) }
+    var offset by remember(tab.id) { mutableStateOf(Offset.Zero) }
+    var animJob by remember(tab.id) { mutableStateOf<Job?>(null) }
+
+    fun clampOffset(next: Offset, s: Float, w: Int = viewport.width, h: Int = viewport.height): Offset {
+        if (w <= 0 || h <= 0) return Offset.Zero
+        val minX = w - w * s
+        val minY = h - h * s
+        return Offset(next.x.coerceIn(minX, 0f), next.y.coerceIn(minY, 0f))
+    }
+
+    fun animateToView(targetScale: Float, targetOffset: Offset, duration: Int = 300) {
+        animJob?.cancel()
+        val ts = targetScale.coerceIn(1f, 6f)
+        val toff = clampOffset(targetOffset, ts)
+        if (!motion) {
+            scale = ts
+            offset = toff
+            return
+        }
+        val s0 = scale
+        val o0 = offset
+        animJob = scope.launch {
+            androidx.compose.animation.core.animate(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec = tween(duration, easing = FastOutSlowInEasing)
+            ) { t, _ ->
+                scale = s0 + (ts - s0) * t
+                offset = Offset(o0.x + (toff.x - o0.x) * t, o0.y + (toff.y - o0.y) * t)
+            }
+        }
+    }
+
+    fun zoomAround(center: Offset, targetScale: Float) {
+        val ts = targetScale.coerceIn(1f, 6f)
+        val s0 = scale
+        val px = (center.x - offset.x) / s0
+        val py = (center.y - offset.y) / s0
+        animateToView(ts, Offset(center.x - px * ts, center.y - py * ts))
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -219,27 +325,125 @@ private fun MapPlate(
             .clip(shape)
             .background(Ink, shape)
             .border(1.dp, GoldLine, shape)
+            .onSizeChanged { viewport = it }
     ) {
-        AssetImage(
-            path = "maps/tab-${tab.id.toString().padStart(2, '0')}.webp",
-            contentDescription = "Map of ${tab.name}",
-            modifier = Modifier.fillMaxSize(),
-            alpha = 0.95f
+        // Gesture surface sits behind the markers so pin taps win over map drags.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(tab.id) {
+                    // Single-finger drags stay with the page scroll at 1x; pinch and zoomed pans grab the map.
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var zooming = false
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.count { it.pressed }
+                            if (pressed == 0) break
+                            if (pressed >= 2) zooming = true
+                            if (zooming || scale > 1.01f) {
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                if (zoom != 1f || pan != Offset.Zero) {
+                                    animJob?.cancel()
+                                    val oldScale = scale
+                                    val newScale = (oldScale * zoom).coerceIn(1f, 6f)
+                                    val px = (centroid.x - offset.x) / oldScale
+                                    val py = (centroid.y - offset.y) / oldScale
+                                    val next = Offset(
+                                        centroid.x + pan.x - px * newScale,
+                                        centroid.y + pan.y - py * newScale
+                                    )
+                                    scale = newScale
+                                    offset = clampOffset(next, newScale)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                        }
+                    }
+                }
+                .pointerInput(tab.id) {
+                    detectTapGestures(
+                        onDoubleTap = { pos ->
+                            if (viewport.width > 0 && viewport.height > 0) {
+                                val center = Offset(
+                                    pos.x.coerceIn(0f, viewport.width.toFloat()),
+                                    pos.y.coerceIn(0f, viewport.height.toFloat())
+                                )
+                                val target = if (scale >= 2.6f) 1f else (scale * 1.7f).coerceAtMost(6f)
+                                zoomAround(center, target)
+                                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            }
+                        }
+                    )
+                }
         )
+
+        // World layer: map plate plus pins, transformed in the draw phase.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                    translationX = offset.x
+                    translationY = offset.y
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
+        ) {
+            AssetImage(
+                path = "maps/tab-${tab.id.toString().padStart(2, '0')}.webp",
+                contentDescription = "Map of ${tab.name}",
+                modifier = Modifier.fillMaxSize(),
+                alpha = 0.95f
+            )
+            if (viewport.width > 0 && viewport.height > 0) {
+                bosses.forEachIndexed { index, boss ->
+                    val pos = positions[boss.id] ?: return@forEachIndexed
+                    val baseX = with(density) { (viewport.width * (pos.first / 100f)).toDp() }
+                    val baseY = with(density) { (viewport.height * (pos.second / 100f)).toDp() }
+                    MapPin(
+                        boss = boss,
+                        selected = boss.id == selectedId,
+                        killed = boss.id in killed,
+                        index = index,
+                        u = pos.first,
+                        v = pos.second,
+                        modifier = Modifier
+                            .offset(x = baseX - 24.dp, y = baseY - 24.dp)
+                            .graphicsLayer {
+                                scaleX = 1f / scale
+                                scaleY = 1f / scale
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            },
+                        onClick = {
+                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onPinClick(boss)
+                        }
+                    )
+                }
+            }
+        }
+
+        // Vignette over the plate, below pins' tooltips? Subtle, non-interactive.
         Box(
             Modifier
                 .fillMaxSize()
-                .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.22f))))
+                .background(Brush.verticalGradient(listOf(Color.Transparent, Ink.copy(alpha = 0.20f))))
         )
+
+        // Slain counter.
         val slainHere = bosses.count { it.id in killed }
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(8.dp)
                 .clip(RoundedCornerShape(4.dp))
-                .background(Ink.copy(alpha = 0.76f))
+                .background(Ink.copy(alpha = 0.78f))
                 .border(1.dp, LineSoft, RoundedCornerShape(4.dp))
-                .padding(horizontal = 7.dp, vertical = 4.dp),
+                .padding(horizontal = 7.dp, vertical = 4.dp)
+                .zIndex(5f),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -259,49 +463,336 @@ private fun MapPlate(
                 color = GoldHi
             )
         }
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val w = maxWidth
-            val h = maxHeight
-            bosses.forEach { boss ->
-                val pos = positions[boss.id] ?: return@forEach
-                val isSelected = boss.id == selectedId
-                val isKilled = boss.id in killed
-                val centerX = w * (pos.first / 100f)
-                val centerY = h * (pos.second / 100f)
+
+        // Zoom controls.
+        val zoomed = scale > 1.01f
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 42.dp, end = 8.dp)
+                .zIndex(6f),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            MapControlButton(
+                iconRes = R.drawable.ic_plus,
+                description = "Zoom in",
+                enabled = scale < 5.99f,
+                onClick = {
+                    zoomAround(Offset(viewport.width / 2f, viewport.height / 2f), scale * 1.45f)
+                }
+            )
+            MapControlButton(
+                iconRes = R.drawable.ic_minus,
+                description = "Zoom out",
+                enabled = zoomed,
+                onClick = {
+                    zoomAround(Offset(viewport.width / 2f, viewport.height / 2f), scale / 1.45f)
+                }
+            )
+            MapControlButton(
+                iconRes = R.drawable.ic_fit,
+                description = "Reset map zoom",
+                enabled = zoomed || offset != Offset.Zero,
+                onClick = { animateToView(1f, Offset.Zero) }
+            )
+        }
+
+        // Zoom state chip / gesture hint.
+        val zoomText = if (zoomed) {
+            val tenths = (scale * 10f).roundToInt()
+            "ZOOM ${tenths / 10}.${tenths % 10}×"
+        } else {
+            "PINCH OR DOUBLE-TAP TO ZOOM"
+        }
+        Row(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp)
+                .zIndex(4f)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Ink.copy(alpha = 0.72f))
+                .padding(horizontal = 7.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = zoomText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = if (zoomed) GoldHi else BoneDim
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapControlButton(
+    iconRes: Int,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .then(
+                if (enabled) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier
+            )
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Ink.copy(alpha = 0.84f), RoundedCornerShape(4.dp))
+                .border(1.dp, if (enabled) GoldLine else LineSoft, RoundedCornerShape(4.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (enabled) Parch else AshDim.copy(alpha = 0.5f),
+                modifier = Modifier.size(17.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MapPin(
+    boss: Boss,
+    selected: Boolean,
+    killed: Boolean,
+    index: Int,
+    u: Float,
+    v: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val motion = LocalMotionEnabled.current
+    var appeared by remember(boss.id) { mutableStateOf(!motion) }
+    LaunchedEffect(boss.id, motion) {
+        if (!motion) {
+            appeared = true
+        } else if (!appeared) {
+            delay(index.coerceAtMost(20) * 16L)
+            appeared = true
+        }
+    }
+    val enter by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(360, easing = FastOutSlowInEasing),
+        label = "pinEnter"
+    )
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selected) 1.45f else 1f,
+        animationSpec = if (motion) spring(dampingRatio = 0.5f, stiffness = 420f) else tween(0),
+        label = "pinSelectScale"
+    )
+    val burst = remember { Animatable(0f) }
+    LaunchedEffect(selected, motion) {
+        if (selected && motion) {
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+        } else if (!selected) {
+            burst.snapTo(0f)
+        }
+    }
+    val pulse: Float = if (selected && motion) {
+        val transition = rememberInfiniteTransition(label = "pinPulse")
+        val p by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "pulse"
+        )
+        p
+    } else {
+        0f
+    }
+
+    val ringColor = when {
+        selected && killed -> Color(0xFFFFC9C0)
+        selected -> Color(0xFFFFF1CF)
+        killed -> CrimsonHi
+        else -> GoldHi.copy(alpha = 0.9f)
+    }
+    val glowColor = if (killed) CrimsonHi else GoldHi
+    val pinShape = if (boss.isMain) RoundedCornerShape(2.dp) else CircleShape
+    val dotSize = if (boss.isMain) 15.dp else 11.dp
+    // Gold ring + dark keyline wrap the gradient core, matching the web pin's
+    // 1.5px border and 1.5px outer box-shadow ring.
+    val pinTotal = dotSize + 6.dp
+    val fill: Brush = if (boss.isMain) {
+        if (killed) {
+            Brush.linearGradient(listOf(Color(0xFFF0A39A), Color(0xFFB84036), Color(0xFF6B1F19)))
+        } else {
+            Brush.linearGradient(listOf(Color(0xFFFBE9B4), Color(0xFFD3AD63), Color(0xFF8F6C30)))
+        }
+    } else {
+        if (killed) {
+            Brush.radialGradient(listOf(Color(0xFFEE9A90), Color(0xFFB23A31), Color(0xFF671C16)))
+        } else {
+            Brush.radialGradient(listOf(Color(0xFFF8ECC6), Color(0xFFD3AD63), Color(0xFF8A6A33)))
+        }
+    }
+    val glowAlpha = when {
+        selected -> 0.7f
+        boss.isMain -> 0.42f
+        else -> 0.24f
+    }
+    val tipBelow = v < 24f
+    val tipAlign = when {
+        u < 26f -> Alignment.TopStart
+        u > 74f -> Alignment.TopEnd
+        else -> Alignment.TopCenter
+    }
+    val tipWrapAlign = when {
+        u < 26f -> Alignment.Start
+        u > 74f -> Alignment.End
+        else -> Alignment.CenterHorizontally
+    }
+
+    Box(
+        modifier = modifier
+            .zIndex(if (selected) 30f else if (boss.isMain) 2f else 1f)
+            .size(48.dp)
+            .semantics {
+                contentDescription = "${boss.name}, ${if (killed) "slain" else "still standing"}" +
+                    if (boss.isMain) ", main boss" else ""
+                role = Role.Button
+            }
+            .clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        // Soft halo; main bosses and the selected pin glow brighter.
+        Box(
+            modifier = Modifier
+                .size(pinTotal + 12.dp)
+                .graphicsLayer {
+                    scaleX = selectedScale * enter
+                    scaleY = selectedScale * enter
+                    alpha = enter * glowAlpha
+                }
+                .background(
+                    Brush.radialGradient(listOf(glowColor, Color.Transparent)),
+                    CircleShape
+                )
+        )
+        if (selected && motion && burst.value < 1f) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer {
+                        val t = burst.value
+                        scaleX = 0.5f + t * 3.4f
+                        scaleY = 0.5f + t * 3.4f
+                        alpha = 1f - t
+                    }
+                    .border(2.dp, if (killed) CrimsonHi else Color(0xFFFFF1CF), CircleShape)
+            )
+        }
+        if (selected) {
+            if (motion) {
                 Box(
                     modifier = Modifier
-                        .offset(x = centerX - 24.dp, y = centerY - 24.dp)
-                        .size(48.dp)
-                        .zIndex(if (isSelected) 2f else 1f)
-                        .clip(CircleShape)
-                        .semantics {
-                            contentDescription = "${boss.name}, ${if (isKilled) "slain" else "still standing"}" +
-                                if (boss.isMain) ", main boss" else ""
-                            role = Role.Button
+                        .size(34.dp)
+                        .graphicsLayer {
+                            val t = pulse
+                            scaleX = 0.7f + t * 1.2f
+                            scaleY = 0.7f + t * 1.2f
+                            alpha = (1f - t) * 0.9f
                         }
-                        .clickable { onPinClick(boss) },
-                    contentAlignment = Alignment.Center
+                        .border(1.5.dp, if (killed) Color(0xFFF0A39A) else GoldHi, CircleShape)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .border(1.5.dp, if (killed) Color(0xFFF0A39A) else GoldHi, CircleShape)
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .size(pinTotal)
+                .graphicsLayer {
+                    rotationZ = if (boss.isMain) 45f else 0f
+                    scaleX = selectedScale * enter
+                    scaleY = selectedScale * enter
+                    alpha = enter
+                    translationY = (1f - enter) * -6.dp.toPx()
+                }
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(pinShape)
+                    .background(ringColor, pinShape)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(1.5.dp)
+                    .clip(pinShape)
+                    .background(Color(0xFF120E0B), pinShape)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(3.dp)
+                    .clip(pinShape)
+                    .background(fill, pinShape)
+            )
+        }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(tipAlign)
+                    .wrapContentWidth(align = tipWrapAlign, unbounded = true)
+                    .offset(y = if (tipBelow) 42.dp else (-15).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color(0xF50A0806), RoundedCornerShape(2.dp))
+                    .border(
+                        1.dp,
+                        if (killed) CrimsonHi.copy(alpha = 0.65f) else GoldLine,
+                        RoundedCornerShape(2.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (isSelected) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(CircleShape)
-                                .background(Ink.copy(alpha = 0.55f))
-                                .border(1.5.dp, GoldHi, CircleShape)
-                        )
-                    }
-                    val diamondShape = RoundedCornerShape(1.dp)
-                    Box(
-                        modifier = Modifier
-                            .size(if (boss.isMain) 13.dp else 9.dp)
-                            .rotate(45f)
-                            .clip(diamondShape)
-                            .then(
-                                if (isKilled) Modifier.background(GoldHi, diamondShape)
-                                else Modifier.background(Ink.copy(alpha = 0.78f), diamondShape)
-                            )
-                            .border(1.5.dp, if (isKilled) GoldHi else Gold, diamondShape)
+                    Text(
+                        text = boss.name,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 0.4.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = Bone,
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "◆".repeat(boss.diff.coerceIn(1, 5)),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = Gold,
+                        maxLines = 1
                     )
                 }
             }
@@ -317,6 +808,21 @@ private fun SelectedPinCard(
     onOpen: () -> Unit,
     onToggleKilled: () -> Unit
 ) {
+    val motion = LocalMotionEnabled.current
+    val hapticsOn = LocalHapticsEnabled.current
+    val haptic = LocalHapticFeedback.current
+    val bounce = remember { Animatable(1f) }
+    var lastKilled by remember(boss.id) { mutableStateOf(killed) }
+    LaunchedEffect(boss.id, killed) {
+        if (lastKilled != killed) {
+            lastKilled = killed
+            if (motion && killed) {
+                bounce.snapTo(1f)
+                bounce.animateTo(1.16f, tween(110))
+                bounce.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 340f))
+            }
+        }
+    }
     Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
         Column(Modifier.padding(10.dp)) {
             Row(
@@ -376,35 +882,64 @@ private fun SelectedPinCard(
             Spacer(Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = onToggleKilled,
-                    shape = RoundedCornerShape(8.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (killed) Umber2 else Gold,
-                        contentColor = if (killed) Bone else Ink
-                    ),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = Modifier.weight(1f).height(48.dp)
+                val killShape = RoundedCornerShape(8.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .graphicsLayer {
+                            scaleX = bounce.value
+                            scaleY = bounce.value
+                        }
+                        .clip(killShape)
+                        .then(
+                            if (killed) Modifier.background(CrimsonGrad, killShape)
+                            else Modifier.background(GoldGrad, killShape)
+                        )
+                        .border(
+                            1.dp,
+                            if (killed) CrimsonInk.copy(alpha = 0.75f) else GoldHi,
+                            killShape
+                        )
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = if (killed) "Mark as not slain" else "Mark as slain"
+                        ) {
+                            if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onToggleKilled()
+                        },
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (killed) "Slain" else "Mark slain",
-                        style = MaterialTheme.typography.labelLarge
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                            contentDescription = null,
+                            tint = if (killed) Color(0xFFFFF3EA) else GoldInk,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (killed) "Slain" else "Mark slain",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 11.5.sp,
+                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = if (killed) Color(0xFFFFF3EA) else GoldInk
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = onOpen,
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, GoldLine),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
-                    contentPadding = PaddingValues(horizontal = 14.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
                     modifier = Modifier.height(48.dp)
                 ) {
                     Text("Dossier", style = MaterialTheme.typography.labelLarge)
@@ -415,23 +950,31 @@ private fun SelectedPinCard(
 }
 
 @Composable
-private fun LegendMarker(filled: Boolean, label: String, large: Boolean = false) {
-    val shape = RoundedCornerShape(1.dp)
+private fun LegendMarker(label: String, main: Boolean = false, slain: Boolean = false) {
+    val shape = if (main) RoundedCornerShape(1.5.dp) else CircleShape
+    val fill: Brush = if (slain) {
+        Brush.linearGradient(listOf(Color(0xFFEE9A90), Color(0xFFB23A31)))
+    } else if (main) {
+        Brush.linearGradient(listOf(Color(0xFFFBE9B4), Color(0xFFD3AD63)))
+    } else {
+        Brush.radialGradient(listOf(Color(0xFFF8ECC6), Color(0xFFC9A45C)))
+    }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) {
+        Box(
+            modifier = Modifier
+                .size(14.dp)
+                .graphicsLayer { rotationZ = if (main) 45f else 0f },
+            contentAlignment = Alignment.Center
+        ) {
             Box(
                 modifier = Modifier
-                    .size(if (large) 10.dp else 8.dp)
-                    .rotate(45f)
+                    .size(if (main) 9.dp else 8.dp)
                     .clip(shape)
-                    .then(
-                        if (filled) Modifier.background(GoldHi, shape)
-                        else Modifier.background(Ink, shape)
-                    )
-                    .border(1.2.dp, if (filled) GoldHi else Gold, shape)
+                    .background(fill, shape)
+                    .border(1.dp, if (slain) CrimsonHi else GoldHi.copy(alpha = 0.7f), shape)
             )
         }
         Text(

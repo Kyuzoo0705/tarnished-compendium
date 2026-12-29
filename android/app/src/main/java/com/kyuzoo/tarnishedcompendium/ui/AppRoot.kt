@@ -1,11 +1,27 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,6 +42,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -32,14 +50,20 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -47,10 +71,13 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.kyuzoo.tarnishedcompendium.AppTab
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
+import com.kyuzoo.tarnishedcompendium.NavStyle
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
@@ -161,10 +188,16 @@ private fun LoadedApp(
     vm: CompendiumViewModel
 ) {
     val widthDp = LocalConfiguration.current.screenWidthDp
-    val rail = widthDp >= 600
+    val wide = widthDp >= 600
     val dualPane = widthDp >= 840
     val snackbarHostState = remember { SnackbarHostState() }
     val regionNames = remember(data) { data.regions.associate { it.id to it.name } }
+    val haptic = LocalHapticFeedback.current
+    val onSelectTab: (AppTab) -> Unit = { tab ->
+        if (state.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        vm.setTab(tab)
+    }
+    val motion = state.animations
 
     val nextToast = state.toastQueue.firstOrNull()
     LaunchedEffect(nextToast) {
@@ -175,107 +208,202 @@ private fun LoadedApp(
     }
 
     BackHandler(
-        enabled = state.overlayBossId != null || state.overlayItemId != null || state.tab != AppTab.Foes
+        enabled = state.showSettings || state.overlayBossId != null ||
+            state.overlayItemId != null || state.tab != AppTab.Foes
     ) {
         when {
-            state.overlayBossId != null -> vm.closeBossOverlay()
+            state.showSettings -> vm.closeSettings()
             state.overlayItemId != null -> vm.closeItemOverlay()
+            state.overlayBossId != null -> vm.closeBossOverlay()
             else -> vm.setTab(AppTab.Foes)
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
-        if (rail) {
-            Row(modifier = Modifier.fillMaxSize()) {
-                Rail(
-                    current = state.tab,
-                    onSelect = vm::setTab,
-                    killed = state.killed.size,
-                    total = data.bosses.size
-                )
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .statusBarsPadding()
-                        .navigationBarsPadding()
-                ) {
-                    AppTopBar(
-                        tab = state.tab,
-                        killed = state.killed.size,
-                        total = data.bosses.size
-                    )
-                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        TabContent(data, state, vm, dualPane)
+    CompositionLocalProvider(
+        LocalMotionEnabled provides state.animations,
+        LocalHapticsEnabled provides state.haptics
+    ) {
+        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
+            when (state.navStyle) {
+                NavStyle.Rail -> {
+                    Row(modifier = Modifier.fillMaxSize()) {
+                        Rail(
+                            current = state.tab,
+                            onSelect = onSelectTab,
+                            killed = state.killed.size,
+                            total = data.bosses.size,
+                            wide = wide
+                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                        ) {
+                            AppTopBar(
+                                tab = state.tab,
+                                killed = state.killed.size,
+                                total = data.bosses.size,
+                                onSettings = vm::openSettings
+                            )
+                            TabContent(
+                                data = data,
+                                state = state,
+                                vm = vm,
+                                dualPane = dualPane,
+                                modifier = Modifier.weight(1f).fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                NavStyle.Pill, NavStyle.Dock -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                    ) {
+                        AppTopBar(
+                            tab = state.tab,
+                            killed = state.killed.size,
+                            total = data.bosses.size,
+                            onSettings = vm::openSettings
+                        )
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            val contentModifier = if (state.navStyle == NavStyle.Pill) {
+                                Modifier.fillMaxSize().padding(bottom = 92.dp).navigationBarsPadding()
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
+                            TabContent(
+                                data = data,
+                                state = state,
+                                vm = vm,
+                                dualPane = dualPane,
+                                modifier = contentModifier
+                            )
+                            if (state.navStyle == NavStyle.Pill) {
+                                GlassPill(
+                                    current = state.tab,
+                                    onSelect = onSelectTab,
+                                    modifier = Modifier.align(Alignment.BottomCenter)
+                                )
+                            }
+                        }
+                        if (state.navStyle == NavStyle.Dock) {
+                            DockBar(current = state.tab, onSelect = onSelectTab)
+                        }
                     }
                 }
             }
-        } else {
-            Column(
+
+            val snackBottom = when (state.navStyle) {
+                NavStyle.Pill -> 92.dp
+                NavStyle.Dock -> 82.dp
+                NavStyle.Rail -> 16.dp
+            }
+            SnackbarHost(
+                hostState = snackbarHostState,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-            ) {
-                AppTopBar(
-                    tab = state.tab,
-                    killed = state.killed.size,
-                    total = data.bosses.size
+                    .align(Alignment.BottomCenter)
+                    .padding(start = 16.dp, end = 16.dp, bottom = snackBottom)
+                    .navigationBarsPadding()
+                    .widthIn(max = 560.dp)
+            ) { snackbarData ->
+                Snackbar(
+                    snackbarData = snackbarData,
+                    modifier = Modifier.border(1.dp, GoldLine, RoundedCornerShape(8.dp)),
+                    shape = RoundedCornerShape(8.dp),
+                    containerColor = Umber,
+                    contentColor = Bone
                 )
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    TabContent(data, state, vm, dualPane = false)
+            }
+
+            AnimatedContent(
+                targetState = state.overlayBossId,
+                modifier = Modifier.fillMaxSize().zIndex(10f),
+                transitionSpec = {
+                    if (!motion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(220)) + scaleIn(
+                            initialScale = 0.93f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+                        )) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 0.97f, animationSpec = tween(150)))
+                    }
+                },
+                label = "bossOverlay"
+            ) { id ->
+                val overlayBoss = id?.let { data.bossById[it] }
+                if (overlayBoss != null) {
+                    BossOverlay(
+                        boss = overlayBoss,
+                        regionName = regionNames[overlayBoss.region] ?: overlayBoss.region,
+                        tabName = shortTabName(overlayBoss.tab, data.tabById[overlayBoss.tab]?.name ?: ""),
+                        totalBosses = data.bosses.size,
+                        killed = overlayBoss.id in state.killed,
+                        deaths = state.deaths[overlayBoss.id] ?: 0,
+                        onToggleKilled = { vm.toggleKilled(overlayBoss.id) },
+                        onDeathDelta = { delta -> vm.bumpDeaths(overlayBoss.id, delta) },
+                        onShowOnMap = { vm.showOnMap(overlayBoss.id) },
+                        onDismiss = vm::closeBossOverlay
+                    )
                 }
-                BottomBar(current = state.tab, onSelect = vm::setTab)
+            }
+
+            AnimatedContent(
+                targetState = state.overlayItemId,
+                modifier = Modifier.fillMaxSize().zIndex(10f),
+                transitionSpec = {
+                    if (!motion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(220)) + scaleIn(
+                            initialScale = 0.95f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f)
+                        )) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 0.97f, animationSpec = tween(150)))
+                    }
+                },
+                label = "itemOverlay"
+            ) { id ->
+                val overlayItem = id?.let { data.gearById[it] }
+                if (overlayItem != null) {
+                    ItemOverlay(item = overlayItem, onDismiss = vm::closeItemOverlay)
+                }
+            }
+
+            AnimatedContent(
+                targetState = state.showSettings,
+                modifier = Modifier.fillMaxSize().zIndex(11f),
+                transitionSpec = {
+                    if (!motion) {
+                        EnterTransition.None togetherWith ExitTransition.None
+                    } else {
+                        (fadeIn(tween(200)) + scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f)
+                        )) togetherWith
+                            (fadeOut(tween(140)) + scaleOut(targetScale = 0.98f, animationSpec = tween(150)))
+                    }
+                },
+                label = "settingsOverlay"
+            ) { shown ->
+                if (shown) SettingsOverlay(data = data, state = state, vm = vm)
             }
         }
-
-        SnackbarHost(
-            hostState = snackbarHostState,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(start = 16.dp, end = 16.dp, bottom = if (rail) 16.dp else 84.dp)
-                .navigationBarsPadding()
-                .widthIn(max = 560.dp)
-        ) { snackbarData ->
-            Snackbar(
-                snackbarData = snackbarData,
-                modifier = Modifier.border(1.dp, GoldLine, RoundedCornerShape(8.dp)),
-                shape = RoundedCornerShape(8.dp),
-                containerColor = Umber,
-                contentColor = Bone
-            )
-        }
-    }
-
-    val overlayBoss = state.overlayBossId?.let { data.bossById[it] }
-    if (overlayBoss != null) {
-        BossOverlay(
-            boss = overlayBoss,
-            regionName = regionNames[overlayBoss.region] ?: overlayBoss.region,
-            tabName = shortTabName(overlayBoss.tab, data.tabById[overlayBoss.tab]?.name ?: ""),
-            totalBosses = data.bosses.size,
-            killed = overlayBoss.id in state.killed,
-            deaths = state.deaths[overlayBoss.id] ?: 0,
-            onToggleKilled = { vm.toggleKilled(overlayBoss.id) },
-            onDeathDelta = { delta -> vm.bumpDeaths(overlayBoss.id, delta) },
-            onShowOnMap = { vm.showOnMap(overlayBoss.id) },
-            onDismiss = vm::closeBossOverlay
-        )
-    }
-
-    val overlayItem = state.overlayItemId?.let { data.gearById[it] }
-    if (overlayItem != null) {
-        ItemOverlay(item = overlayItem, onDismiss = vm::closeItemOverlay)
     }
 }
 
 @Composable
-private fun AppTopBar(tab: AppTab, killed: Int, total: Int) {
+private fun AppTopBar(tab: AppTab, killed: Int, total: Int, onSettings: () -> Unit) {
     val progress = if (total > 0) killed.toFloat() / total else 0f
     Column(modifier = Modifier.fillMaxWidth().background(Color(0xF50C0907))) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 8.dp),
+                .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
@@ -294,7 +422,8 @@ private fun AppTopBar(tab: AppTab, killed: Int, total: Int) {
                             letterSpacing = 0.4.sp
                         ),
                         color = Bone,
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "COMPENDIUM",
@@ -329,12 +458,23 @@ private fun AppTopBar(tab: AppTab, killed: Int, total: Int) {
                     maxLines = 1
                 )
             }
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(8.dp))
             ProgressRing(
                 progress = progress,
                 size = 36.dp,
                 strokeWidth = 2.5.dp
             )
+            IconButton(
+                onClick = onSettings,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_settings),
+                    contentDescription = "Open settings",
+                    tint = BoneDim,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
     }
@@ -345,13 +485,151 @@ private fun TabContent(
     data: CompendiumData,
     state: UiState,
     vm: CompendiumViewModel,
-    dualPane: Boolean
+    dualPane: Boolean,
+    modifier: Modifier = Modifier
 ) {
-    when (state.tab) {
-        AppTab.Foes -> FoesScreen(data, state, vm, dualPane, Modifier.fillMaxSize())
-        AppTab.Atlas -> AtlasScreen(data, state, vm, dualPane, Modifier.fillMaxSize())
-        AppTab.Armory -> ArmoryScreen(data, state, vm, dualPane, Modifier.fillMaxSize())
-        AppTab.Hunt -> HuntScreen(data, state, vm, Modifier.fillMaxSize())
+    val motion = LocalMotionEnabled.current
+    if (!motion) {
+        TabBody(data, state, vm, dualPane, state.tab, modifier)
+        return
+    }
+    AnimatedContent(
+        targetState = state.tab,
+        modifier = modifier,
+        transitionSpec = {
+            val forward = targetState.ordinal >= initialState.ordinal
+            val dir = if (forward) 1 else -1
+            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 * dir }) togetherWith
+                (fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -it / 16 * dir })
+        },
+        label = "tabContent"
+    ) { tab ->
+        TabBody(data, state, vm, dualPane, tab, Modifier.fillMaxSize())
+    }
+}
+
+@Composable
+private fun TabBody(
+    data: CompendiumData,
+    state: UiState,
+    vm: CompendiumViewModel,
+    dualPane: Boolean,
+    tab: AppTab,
+    modifier: Modifier
+) {
+    when (tab) {
+        AppTab.Foes -> FoesScreen(data, state, vm, dualPane, modifier)
+        AppTab.Atlas -> AtlasScreen(data, state, vm, dualPane, modifier)
+        AppTab.Armory -> ArmoryScreen(data, state, vm, dualPane, modifier)
+        AppTab.Hunt -> HuntScreen(data, state, vm, modifier)
+    }
+}
+
+@Composable
+private fun GlassPill(
+    current: AppTab,
+    onSelect: (AppTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(32.dp)
+    val motion = LocalMotionEnabled.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 18.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .widthIn(max = 460.dp)
+                .fillMaxWidth()
+                .height(64.dp)
+                .shadow(20.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(GlassFill, shape)
+                .border(1.dp, GlassEdge, shape)
+                .padding(5.dp)
+        ) {
+            val itemShape = RoundedCornerShape(27.dp)
+            val itemWidth = maxWidth / AppTab.entries.size
+            val indicatorX by animateDpAsState(
+                targetValue = itemWidth * current.ordinal,
+                animationSpec = if (motion) {
+                    spring(dampingRatio = 0.76f, stiffness = 360f)
+                } else {
+                    tween(0)
+                },
+                label = "pillIndicator"
+            )
+            Box(
+                modifier = Modifier
+                    .offset(x = indicatorX)
+                    .width(itemWidth)
+                    .fillMaxHeight()
+                    .clip(itemShape)
+                    .background(Gold.copy(alpha = 0.16f), itemShape)
+                    .border(1.dp, Gold.copy(alpha = 0.34f), itemShape)
+            )
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppTab.entries.forEach { tab ->
+                    val isSelected = tab == current
+                    val tint by animateColorAsState(
+                        targetValue = if (isSelected) GoldHi else Ash,
+                        animationSpec = tween(if (motion) 220 else 0),
+                        label = "pillTint"
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.14f else 1f,
+                        animationSpec = if (motion) {
+                            spring(dampingRatio = 0.55f, stiffness = 380f)
+                        } else {
+                            tween(0)
+                        },
+                        label = "pillScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Tab
+                            }
+                            .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(tabIcon(tab)),
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = tab.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.sp,
+                                    letterSpacing = 1.1.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -360,39 +638,48 @@ private fun Rail(
     current: AppTab,
     onSelect: (AppTab) -> Unit,
     killed: Int,
-    total: Int
+    total: Int,
+    wide: Boolean
 ) {
+    val railWidth = if (wide) 92.dp else 72.dp
+    val itemWidth = if (wide) 76.dp else 58.dp
+    val motion = LocalMotionEnabled.current
     Row(Modifier.fillMaxHeight()) {
         Column(
             modifier = Modifier
-                .width(92.dp)
+                .width(railWidth)
                 .fillMaxHeight()
                 .background(Color(0xFF0C0907))
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(vertical = 14.dp, horizontal = 8.dp),
+                .padding(vertical = 14.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BrandMark(42.dp)
+            BrandMark(if (wide) 42.dp else 32.dp)
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "COMPENDIUM",
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 7.sp,
-                    letterSpacing = 1.4.sp,
+                    fontSize = if (wide) 7.sp else 6.sp,
+                    letterSpacing = if (wide) 1.4.sp else 0.8.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
                 color = Gold,
                 maxLines = 1
             )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             AppTab.entries.forEach { tab ->
                 val isSelected = tab == current
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected) GoldHi else Ash,
+                    animationSpec = tween(if (motion) 200 else 0),
+                    label = "railTint"
+                )
                 val shape = RoundedCornerShape(8.dp)
                 Box(
                     modifier = Modifier
                         .padding(vertical = 3.dp)
-                        .width(76.dp)
+                        .width(itemWidth)
                         .height(64.dp)
                         .clip(shape)
                         .then(
@@ -425,18 +712,19 @@ private fun Rail(
                         Icon(
                             painter = painterResource(tabIcon(tab)),
                             contentDescription = null,
-                            tint = if (isSelected) GoldHi else Ash,
+                            tint = tint,
                             modifier = Modifier.size(21.dp)
                         )
                         Spacer(Modifier.height(5.dp))
                         Text(
                             text = tab.label.uppercase(),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 8.5.sp,
-                                letterSpacing = 1.2.sp,
+                                fontSize = if (wide) 8.5.sp else 7.sp,
+                                letterSpacing = if (wide) 1.2.sp else 0.7.sp,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
                             ),
-                            color = if (isSelected) GoldHi else Ash
+                            color = tint,
+                            maxLines = 1
                         )
                     }
                 }
@@ -463,7 +751,8 @@ private fun Rail(
 }
 
 @Composable
-private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
+private fun DockBar(current: AppTab, onSelect: (AppTab) -> Unit) {
+    val motion = LocalMotionEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -486,6 +775,25 @@ private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
         ) {
             AppTab.entries.forEach { tab ->
                 val isSelected = tab == current
+                val tint by animateColorAsState(
+                    targetValue = if (isSelected) GoldHi else Ash,
+                    animationSpec = tween(if (motion) 200 else 0),
+                    label = "dockTint"
+                )
+                val scale by animateFloatAsState(
+                    targetValue = if (isSelected) 1.12f else 1f,
+                    animationSpec = if (motion) {
+                        spring(dampingRatio = 0.55f, stiffness = 380f)
+                    } else {
+                        tween(0)
+                    },
+                    label = "dockScale"
+                )
+                val markerAlpha by animateFloatAsState(
+                    targetValue = if (isSelected) 1f else 0f,
+                    animationSpec = tween(if (motion) 200 else 0),
+                    label = "dockMarker"
+                )
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -497,25 +805,32 @@ private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
                         .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isSelected) {
-                        Box(
-                            Modifier
-                                .align(Alignment.TopCenter)
-                                .width(26.dp)
-                                .height(2.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        listOf(Color.Transparent, GoldHi, Color.Transparent)
-                                    )
+                    Box(
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .width(26.dp)
+                            .height(2.dp)
+                            .graphicsLayer {
+                                alpha = markerAlpha
+                                scaleX = 0.5f + markerAlpha * 0.5f
+                            }
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, GoldHi, Color.Transparent)
                                 )
-                        )
-                    }
+                            )
+                    )
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
                             painter = painterResource(tabIcon(tab)),
                             contentDescription = null,
-                            tint = if (isSelected) GoldHi else Ash,
-                            modifier = Modifier.size(22.dp)
+                            tint = tint,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -525,7 +840,7 @@ private fun BottomBar(current: AppTab, onSelect: (AppTab) -> Unit) {
                                 letterSpacing = 1.3.sp,
                                 fontWeight = FontWeight.SemiBold
                             ),
-                            color = if (isSelected) GoldHi else Ash
+                            color = tint
                         )
                     }
                 }

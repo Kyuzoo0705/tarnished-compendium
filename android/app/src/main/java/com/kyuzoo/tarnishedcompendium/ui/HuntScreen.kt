@@ -26,7 +26,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -148,14 +147,9 @@ fun HuntScreen(
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { titleProgress.fraction },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(3.dp)),
-                                    color = GoldHi,
-                                    trackColor = GoldSoft
+                                ProgressBar(
+                                    progress = titleProgress.fraction,
+                                    height = 5.dp
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 val remaining = (titleProgress.nextNeed - killedCount).coerceAtLeast(0)
@@ -343,14 +337,9 @@ fun HuntScreen(
                         color = Bone
                     )
                     Spacer(Modifier.height(8.dp))
-                    LinearProgressIndicator(
-                        progress = { overall },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(3.dp)),
-                        color = GoldHi,
-                        trackColor = GoldSoft
+                    ProgressBar(
+                        progress = overall,
+                        height = 5.dp
                     )
                     Spacer(Modifier.height(14.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -422,14 +411,10 @@ fun HuntScreen(
                             )
                         }
                         Spacer(Modifier.height(5.dp))
-                        LinearProgressIndicator(
-                            progress = { if (c > 0) k.toFloat() / c else 0f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(4.dp)
-                                .clip(RoundedCornerShape(2.dp)),
-                            color = if (k > 0) GoldHi else GoldLine,
-                            trackColor = GoldSoft
+                        ProgressBar(
+                            progress = if (c > 0) k.toFloat() / c else 0f,
+                            height = 4.dp,
+                            color = if (k > 0) GoldHi else GoldLine
                         )
                     }
                 }

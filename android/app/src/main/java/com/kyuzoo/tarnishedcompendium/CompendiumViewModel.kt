@@ -19,6 +19,12 @@ enum class AppTab(val label: String) {
     Hunt("Hunt")
 }
 
+enum class NavStyle(val label: String, val blurb: String) {
+    Pill("Glass pill", "Floating translucent bar"),
+    Dock("Docked bar", "Full-width bottom footer"),
+    Rail("Side rail", "Vertical tabs along the edge")
+}
+
 data class UiState(
     val loading: Boolean = true,
     val error: String? = null,
@@ -45,7 +51,12 @@ data class UiState(
     val selectedItemId: String? = null,
     val overlayItemId: String? = null,
     val atlasTab: Int = 1,
-    val atlasPinId: String? = null
+    val atlasPinId: String? = null,
+    val navStyle: NavStyle = NavStyle.Pill,
+    val animations: Boolean = true,
+    val haptics: Boolean = true,
+    val hideSlain: Boolean = false,
+    val showSettings: Boolean = false
 )
 
 class CompendiumViewModel(application: Application) : AndroidViewModel(application) {
@@ -69,6 +80,11 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         ?: HuntRules.titleIndex(killed.size, data.bosses.size).also {
                             store.saveAnnouncedTitle(it)
                         }
+                    val pageSize = store.loadPageSize()
+                        .takeIf { it in HuntRules.PAGE_SIZE_OPTIONS } ?: HuntRules.DEFAULT_PAGE_SIZE
+                    val navStyle = NavStyle.entries.firstOrNull {
+                        it.name.equals(store.loadNavStyle(), ignoreCase = true)
+                    } ?: NavStyle.Pill
                     _ui.value = _ui.value.copy(
                         loading = false,
                         error = null,
@@ -76,7 +92,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         killed = killed,
                         deaths = deaths,
                         announcedTitle = storedTitle,
-                        selectedBossId = _ui.value.selectedBossId ?: data.bosses.firstOrNull()?.id
+                        selectedBossId = _ui.value.selectedBossId ?: data.bosses.firstOrNull()?.id,
+                        foesPageSize = pageSize,
+                        armPageSize = pageSize,
+                        navStyle = navStyle,
+                        animations = store.loadAnimations(),
+                        haptics = store.loadHaptics(),
+                        hideSlain = store.loadHideSlain()
                     )
                 }
                 .onFailure { e ->
@@ -224,6 +246,36 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     fun focusAtlasBoss(id: String) = update { it.copy(atlasPinId = id, selectedBossId = id) }
+
+    // ---- Settings ----
+    fun openSettings() = update { it.copy(showSettings = true) }
+    fun closeSettings() = update { it.copy(showSettings = false) }
+
+    fun setNavStyle(style: NavStyle) {
+        store.saveNavStyle(style.name)
+        update { it.copy(navStyle = style) }
+    }
+
+    fun setAnimations(enabled: Boolean) {
+        store.saveAnimations(enabled)
+        update { it.copy(animations = enabled) }
+    }
+
+    fun setHaptics(enabled: Boolean) {
+        store.saveHaptics(enabled)
+        update { it.copy(haptics = enabled) }
+    }
+
+    fun setHideSlain(enabled: Boolean) {
+        store.saveHideSlain(enabled)
+        update { it.copy(hideSlain = enabled, foesPage = 1) }
+    }
+
+    fun setDefaultPageSize(size: Int) {
+        if (size !in HuntRules.PAGE_SIZE_OPTIONS) return
+        store.savePageSize(size)
+        update { it.copy(foesPageSize = size, armPageSize = size, foesPage = 1, armPage = 1) }
+    }
 
     fun consumeToast() = update { it.copy(toastQueue = it.toastQueue.drop(1)) }
 }
