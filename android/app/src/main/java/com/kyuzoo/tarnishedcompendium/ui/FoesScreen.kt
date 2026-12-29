@@ -252,18 +252,17 @@ private fun FoesListPane(
                 FilterToggleButton(
                     open = filtersOpen,
                     activeCount = activeFilterCount,
-                    onToggle = { filtersOpen = !filtersOpen },
-                    modifier = Modifier.weight(1f)
+                    onToggle = { filtersOpen = !filtersOpen }
                 )
-                ViewModeChips(
+                Spacer(Modifier.weight(1f))
+                ViewModeSwitch(
                     options = listOf(
-                        "cards" to "Cards",
-                        "list" to "List",
-                        "gallery" to "Gallery"
+                        Triple("cards", "Cards", R.drawable.ic_view_cards),
+                        Triple("list", "List", R.drawable.ic_view_list),
+                        Triple("gallery", "Gallery", R.drawable.ic_view_grid)
                     ),
                     selected = state.foesView,
-                    onSelect = vm::setFoesView,
-                    modifier = Modifier.weight(1.55f)
+                    onSelect = vm::setFoesView
                 )
             }
             AnimatedVisibility(visible = filtersOpen) {

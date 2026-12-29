@@ -247,18 +247,17 @@ private fun ArmoryListPane(
                 FilterToggleButton(
                     open = filtersOpen,
                     activeCount = activeFilterCount,
-                    onToggle = { filtersOpen = !filtersOpen },
-                    modifier = Modifier.weight(1f)
+                    onToggle = { filtersOpen = !filtersOpen }
                 )
-                ViewModeChips(
+                Spacer(Modifier.weight(1f))
+                ViewModeSwitch(
                     options = listOf(
-                        "cards" to "Cards",
-                        "list" to "List",
-                        "grid" to "Grid"
+                        Triple("cards", "Cards", R.drawable.ic_view_cards),
+                        Triple("list", "List", R.drawable.ic_view_list),
+                        Triple("grid", "Grid", R.drawable.ic_view_grid)
                     ),
                     selected = state.armView,
-                    onSelect = vm::setArmView,
-                    modifier = Modifier.weight(1.55f)
+                    onSelect = vm::setArmView
                 )
             }
             AnimatedVisibility(visible = filtersOpen) {

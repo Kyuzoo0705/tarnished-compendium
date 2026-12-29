@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,23 +53,24 @@ fun OverlayWindow(
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 22.dp, vertical = 26.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             modifier = modifier
-                .widthIn(max = 780.dp)
+                .widthIn(max = 520.dp)
+                .heightIn(max = 720.dp)
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .fillMaxHeight(0.9f)
                 .shadow(
-                    elevation = 24.dp,
-                    shape = RoundedCornerShape(14.dp),
+                    elevation = 28.dp,
+                    shape = RoundedCornerShape(18.dp),
                     clip = false,
                     ambientColor = Color.Black,
                     spotColor = Color.Black
                 )
                 .panel(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     background = Brush.verticalGradient(listOf(Color(0xFF1C1510), Color(0xFF0D0A07))),
                     borderColor = GoldLine
                 )

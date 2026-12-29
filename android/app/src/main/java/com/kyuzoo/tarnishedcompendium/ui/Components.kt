@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -606,71 +607,125 @@ fun <T> PaginationBar(
 ) {
     var showSheet by remember { mutableStateOf(false) }
     val totalPages = maxOf(page.totalPages, 1)
+    val current = page.page.coerceIn(1, totalPages)
+    val numbers = remember(current, totalPages) {
+        if (totalPages <= 1) emptyList() else HuntRules.pagerNumbers(current, totalPages)
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .background(Color(0xF20C0907))
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .padding(horizontal = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = if (page.totalItems == 0) "NO RESULTS" else "${page.fromItem}–${page.toItem} OF ${page.totalItems}",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    letterSpacing = 1.1.sp
-                ),
-                color = Ash,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(start = 6.dp)
-            )
-            IconButton(
-                onClick = { onPage(page.page - 1) },
-                enabled = page.page > 1,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chev_left),
-                    contentDescription = "Previous page",
-                    tint = if (page.page > 1) GoldHi else GoldLine
-                )
-            }
-            Box(
+        if (numbers.isEmpty()) {
+            Row(
                 modifier = Modifier
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .clickable(enabled = page.totalPages > 1, role = Role.Button) { showSheet = true }
-                    .semantics {
-                        contentDescription = "Page ${page.page} of $totalPages. Open page and rows picker"
-                    }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
                 Text(
-                    text = "${page.page} / $totalPages",
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold
+                    text = if (page.totalItems == 0) {
+                        "NO RESULTS · ${page.pageSize} PER PAGE"
+                    } else {
+                        "${page.totalItems} ${if (page.totalItems == 1) "ENTRY" else "ENTRIES"} · ${page.pageSize} PER PAGE"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        letterSpacing = 1.1.sp
                     ),
-                    color = if (page.totalPages > 1) GoldHi else Ash,
-                    maxLines = 1
+                    color = Ash,
+                    maxLines = 1,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(role = Role.Button) { showSheet = true }
+                        .padding(horizontal = 10.dp, vertical = 14.dp)
                 )
             }
-            IconButton(
-                onClick = { onPage(page.page + 1) },
-                enabled = page.page < page.totalPages,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_chev_right),
-                    contentDescription = "Next page",
-                    tint = if (page.page < page.totalPages) GoldHi else GoldLine
-                )
+        } else {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                val available = (maxWidth - 16.dp - 96.dp).coerceAtLeast(0.dp)
+                val slotWidth = (available / numbers.size.toFloat()).coerceIn(28.dp, 38.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    PagerArrowButton(
+                        iconRes = R.drawable.ic_chev_left,
+                        description = "Previous page",
+                        enabled = current > 1,
+                        onClick = { onPage(current - 1) }
+                    )
+                    numbers.forEach { n ->
+                        if (n == null) {
+                            Box(
+                                modifier = Modifier.width(slotWidth * 0.55f).height(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "…",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AshDim,
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            val isCurrent = n == current
+                            val cellShape = RoundedCornerShape(8.dp)
+                            Box(
+                                modifier = Modifier
+                                    .width(slotWidth)
+                                    .height(48.dp)
+                                    .clip(cellShape)
+                                    .semantics {
+                                        this.selected = isCurrent
+                                        contentDescription = if (isCurrent) {
+                                            "Page $n of $totalPages. Open page and rows picker"
+                                        } else {
+                                            "Go to page $n"
+                                        }
+                                    }
+                                    .clickable(role = Role.Button) {
+                                        if (isCurrent) showSheet = true else onPage(n)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(31.dp)
+                                        .clip(cellShape)
+                                        .then(
+                                            if (isCurrent) Modifier.background(GoldGrad, cellShape) else Modifier
+                                        )
+                                        .border(
+                                            1.dp,
+                                            if (isCurrent) GoldHi else Color.Transparent,
+                                            cellShape
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = n.toString(),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isCurrent) GoldInk else BoneDim,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    PagerArrowButton(
+                        iconRes = R.drawable.ic_chev_right,
+                        description = "Next page",
+                        enabled = current < page.totalPages,
+                        onClick = { onPage(current + 1) }
+                    )
+                }
             }
         }
     }
@@ -735,6 +790,26 @@ fun <T> PaginationBar(
 }
 
 @Composable
+private fun PagerArrowButton(
+    iconRes: Int,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = description,
+            tint = if (enabled) GoldHi else GoldLine
+        )
+    }
+}
+
+@Composable
 fun FilterToggleButton(
     open: Boolean,
     activeCount: Int,
@@ -757,18 +832,17 @@ fun FilterToggleButton(
                 contentDescription = if (open) "Hide filters" else "Show filters"
             }
             .clickable(role = Role.Button, onClick = onToggle),
-        contentAlignment = Alignment.CenterStart
+        contentAlignment = Alignment.Center
     ) {
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
+                .height(38.dp)
                 .clip(shape)
                 .background(CardBrush, shape)
                 .border(1.dp, if (open || activeCount > 0) Gold else GoldLine, shape)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(
                 painter = painterResource(R.drawable.ic_filter),
@@ -779,8 +853,7 @@ fun FilterToggleButton(
             Text(
                 text = "Filters",
                 style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-                color = if (open) GoldHi else Bone,
-                modifier = Modifier.weight(1f)
+                color = if (open) GoldHi else Bone
             )
             if (activeCount > 0) {
                 Box(
@@ -813,24 +886,53 @@ fun FilterToggleButton(
 }
 
 @Composable
-fun ViewModeChips(
-    options: List<Pair<String, String>>,
+fun ViewModeSwitch(
+    options: List<Triple<String, String, Int>>,
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier,
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        options.forEach { (value, label) ->
-            ChoiceChip(
-                label = label,
-                selected = value == selected,
-                onClick = { onSelect(value) },
-                modifier = Modifier.weight(1f)
-            )
+        options.forEach { (value, label, iconRes) ->
+            val isSelected = value == selected
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .semantics {
+                        this.selected = isSelected
+                        role = Role.RadioButton
+                        contentDescription = "$label view"
+                    }
+                    .clickable(role = Role.RadioButton) { onSelect(value) },
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (isSelected) GoldGrad else CardBrush,
+                            RoundedCornerShape(8.dp)
+                        )
+                        .border(
+                            1.dp,
+                            if (isSelected) Gold else LineSoft,
+                            RoundedCornerShape(8.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(iconRes),
+                        contentDescription = null,
+                        tint = if (isSelected) GoldInk else Ash,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+            }
         }
     }
 }
