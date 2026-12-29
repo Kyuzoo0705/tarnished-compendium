@@ -1,6 +1,6 @@
 # Tarnished Compendium
 
-**Live site:** <https://kyuzoo0705.github.io/the-tarnished-ledger/>
+**Live site:** <https://kyuzoo0705.github.io/tarnished-compendium/>
 
 Tarnished Compendium is an offline, fan-made Elden Ring boss checklist and atlas for all 358 bosses of *Elden Ring* and *Shadow of the Erdtree* (268 base game, 90 DLC). No build step, no accounts, no tracking — open the page and start hunting.
 
