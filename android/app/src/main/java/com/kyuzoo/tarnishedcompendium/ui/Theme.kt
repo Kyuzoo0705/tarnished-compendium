@@ -1,12 +1,29 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -14,6 +31,10 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.kyuzoo.tarnishedcompendium.R
+import com.kyuzoo.tarnishedcompendium.data.WallpaperOptions
+import com.kyuzoo.tarnishedcompendium.data.customWallpaperFile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 // Palette mapped from the live web compendium.
 val Ink = Color(0xFF080605)
@@ -146,3 +167,85 @@ fun CompendiumTheme(content: @Composable () -> Unit) {
         content = content
     )
 }
+
+/** App background: default gradient, built-in themed presets or a user-picked image with a dark scrim. */
+@Composable
+fun CompendiumBackground(
+    wallpaper: String,
+    revision: Int,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var bitmap by remember(wallpaper, revision) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(wallpaper, revision) {
+        bitmap = if (wallpaper == WallpaperOptions.CUSTOM) {
+            withContext(Dispatchers.IO) {
+                loadWallpaperBitmap(customWallpaperFile(context.applicationContext))
+            }
+        } else {
+            null
+        }
+    }
+    when (wallpaper) {
+        "erdtree" -> Box(
+            modifier.drawBehind {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF34270F), Color(0xFF17110A), Color(0xFF090705))))
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x66F3DC9B), Color(0x2B7C5E2C), Color.Transparent),
+                        center = Offset(size.width * 0.74f, size.height * 0.12f),
+                        radius = size.maxDimension * 0.85f
+                    )
+                )
+            }
+        )
+        "crimson" -> Box(
+            modifier.drawBehind {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF2B1210), Color(0xFF140B09), Color(0xFF080605))))
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x55D2564A), Color(0x229E2F27), Color.Transparent),
+                        center = Offset(size.width * 0.2f, size.height * 0.85f),
+                        radius = size.maxDimension * 0.95f
+                    )
+                )
+            }
+        )
+        "glintstone" -> Box(
+            modifier.drawBehind {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF101B2B), Color(0xFF0B111A), Color(0xFF07080B))))
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x5588B8E8), Color(0x223B5D86), Color.Transparent),
+                        center = Offset(size.width * 0.82f, size.height * 0.78f),
+                        radius = size.maxDimension * 0.9f
+                    )
+                )
+            }
+        )
+        WallpaperOptions.CUSTOM -> Box(modifier.background(ScreenBrush)) {
+            val bmp = bitmap
+            if (bmp != null) {
+                Image(
+                    bitmap = bmp.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            Box(Modifier.fillMaxSize().background(Color(0xA8080605)))
+        }
+        else -> Box(modifier.background(ScreenBrush))
+    }
+}
+
+private fun loadWallpaperBitmap(file: java.io.File): Bitmap? = runCatching {
+    if (!file.exists()) return null
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+    val options = BitmapFactory.Options().apply { inSampleSize = sample }
+    BitmapFactory.decodeFile(file.absolutePath, options)
+}.getOrNull()

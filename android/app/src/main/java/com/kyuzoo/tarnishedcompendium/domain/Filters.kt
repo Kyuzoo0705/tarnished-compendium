@@ -71,7 +71,9 @@ object ArmoryFilters {
                     append(item.category).append(' ')
                     append(item.description).append(' ')
                     append(item.location).append(' ')
-                    append(item.armorSet)
+                    append(item.armorSet).append(' ')
+                    append(item.passive).append(' ')
+                    append(item.skill)
                 }.lowercase()
                 if (!haystack.contains(q)) return@filter false
             }

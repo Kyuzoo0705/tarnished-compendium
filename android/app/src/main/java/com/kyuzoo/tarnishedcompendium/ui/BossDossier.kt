@@ -762,37 +762,30 @@ fun BossOverlay(
     onShowOnMap: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val wide = LocalConfiguration.current.screenWidthDp >= 720
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBrush)
-            .pointerInput(Unit) { detectTapGestures { } }
+    OverlayWindow(
+        title = boss.name,
+        onDismiss = onDismiss,
+        closeDescription = "Close dossier",
+        trailing = {
+            if (boss.isDlc) {
+                TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
+            }
+        }
     ) {
-        Column(
+        BossDossier(
+            boss = boss,
+            regionName = regionName,
+            tabName = tabName,
+            totalBosses = totalBosses,
+            killed = killed,
+            deaths = deaths,
+            onToggleKilled = onToggleKilled,
+            onDeathDelta = onDeathDelta,
+            onShowOnMap = onShowOnMap,
+            onClose = null,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding(),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            BossDossier(
-                boss = boss,
-                regionName = regionName,
-                tabName = tabName,
-                totalBosses = totalBosses,
-                killed = killed,
-                deaths = deaths,
-                onToggleKilled = onToggleKilled,
-                onDeathDelta = onDeathDelta,
-                onShowOnMap = onShowOnMap,
-                onClose = onDismiss,
-                modifier = Modifier
-                    .weight(1f)
-                    .widthIn(max = if (wide) 720.dp else 2000.dp)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-            )
-        }
+                .padding(horizontal = 14.dp)
+        )
     }
 }

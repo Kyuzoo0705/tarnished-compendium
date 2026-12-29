@@ -69,6 +69,36 @@ class HuntStore(context: Context) {
         prefs.edit().putInt(KEY_PAGE_SIZE, value).apply()
     }
 
+    fun loadFoesView(): String = prefs.getString(KEY_FOES_VIEW, "cards") ?: "cards"
+    fun saveFoesView(value: String) {
+        prefs.edit().putString(KEY_FOES_VIEW, value).apply()
+    }
+
+    fun loadArmView(): String = prefs.getString(KEY_ARM_VIEW, "cards") ?: "cards"
+    fun saveArmView(value: String) {
+        prefs.edit().putString(KEY_ARM_VIEW, value).apply()
+    }
+
+    fun loadWallpaper(): String = prefs.getString(KEY_WALLPAPER, WallpaperOptions.DEFAULT) ?: WallpaperOptions.DEFAULT
+    fun saveWallpaper(value: String) {
+        prefs.edit().putString(KEY_WALLPAPER, value).apply()
+    }
+
+    fun loadStartTab(): String = prefs.getString(KEY_START_TAB, "Foes") ?: "Foes"
+    fun saveStartTab(value: String) {
+        prefs.edit().putString(KEY_START_TAB, value).apply()
+    }
+
+    fun loadKeepAwake(): Boolean = prefs.getBoolean(KEY_KEEP_AWAKE, false)
+    fun saveKeepAwake(value: Boolean) {
+        prefs.edit().putBoolean(KEY_KEEP_AWAKE, value).apply()
+    }
+
+    fun loadDeathAlerts(): Boolean = prefs.getBoolean(KEY_DEATH_ALERTS, true)
+    fun saveDeathAlerts(value: Boolean) {
+        prefs.edit().putBoolean(KEY_DEATH_ALERTS, value).apply()
+    }
+
     private companion object {
         const val KEY_KILLED = "killed_v1"
         const val KEY_DEATHS = "deaths_v1"
@@ -78,5 +108,11 @@ class HuntStore(context: Context) {
         const val KEY_HAPTICS = "haptics_v1"
         const val KEY_HIDE_SLAIN = "hide_slain_v1"
         const val KEY_PAGE_SIZE = "page_size_v1"
+        const val KEY_FOES_VIEW = "foes_view_v1"
+        const val KEY_ARM_VIEW = "arm_view_v1"
+        const val KEY_WALLPAPER = "wallpaper_v1"
+        const val KEY_START_TAB = "start_tab_v1"
+        const val KEY_KEEP_AWAKE = "keep_awake_v1"
+        const val KEY_DEATH_ALERTS = "death_alerts_v1"
     }
 }

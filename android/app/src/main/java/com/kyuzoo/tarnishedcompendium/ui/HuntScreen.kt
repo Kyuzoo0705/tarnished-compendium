@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -69,6 +68,11 @@ fun HuntScreen(
     val mainKilled = remember(data, state.killed) {
         data.bosses.count { it.isMain && it.id in state.killed }
     }
+    val miniKilled = killedCount - mainKilled
+    val dlcKilled = remember(data, state.killed) {
+        data.bosses.count { it.isDlc && it.id in state.killed }
+    }
+    val left = (total - killedCount).coerceAtLeast(0)
     val tabTallies = remember(data, state.killed) {
         data.tabs.map { tab ->
             val bosses = data.bosses.filter { it.tab == tab.id }
@@ -94,68 +98,57 @@ fun HuntScreen(
                 .padding(horizontal = 14.dp)
                 .padding(top = 12.dp, bottom = 24.dp)
         ) {
-            // Title hero
+            // Overview panel, mirroring the web stats panel.
             Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                Column(Modifier.padding(16.dp)) {
+                Column(Modifier.padding(14.dp)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         ProgressRing(
                             progress = overall,
-                            size = 82.dp,
+                            size = 96.dp,
                             strokeWidth = 5.dp,
                             label = "$overallPct%",
-                            sublabel = "Slain"
+                            sublabel = "of the hunt"
                         )
                         Column(Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.ic_hunt),
-                                    contentDescription = null,
-                                    tint = Gold,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                SectionLabel("The hunt so far")
-                            }
-                            Spacer(Modifier.height(4.dp))
+                            SectionLabel("Current title")
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 text = titleProgress.current.name,
                                 style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontSize = 24.sp,
-                                    lineHeight = 28.sp
+                                    fontSize = 23.sp,
+                                    lineHeight = 27.sp
                                 ),
                                 color = GoldHi
                             )
-                            Spacer(Modifier.height(6.dp))
+                            Spacer(Modifier.height(7.dp))
                             val next = titleProgress.next
                             if (next != null) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(
                                         text = "Next: ${next.name}",
-                                        style = MaterialTheme.typography.titleSmall,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp),
                                         color = Bone,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    Spacer(Modifier.width(6.dp))
                                     Text(
                                         text = "$killedCount / ${titleProgress.nextNeed}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = Ash
                                     )
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                ProgressBar(
-                                    progress = titleProgress.fraction,
-                                    height = 5.dp
-                                )
+                                Spacer(Modifier.height(5.dp))
+                                ProgressBar(progress = titleProgress.fraction, height = 5.dp)
                                 Spacer(Modifier.height(5.dp))
                                 val remaining = (titleProgress.nextNeed - killedCount).coerceAtLeast(0)
                                 Text(
                                     text = "$remaining more ${if (remaining == 1) "boss" else "bosses"} to reach ${next.name}",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
                                     color = Ash
                                 )
                             } else {
@@ -167,9 +160,170 @@ fun HuntScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(14.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+
                     Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SectionLabel("Runes earned")
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = formatNumber(runes.total),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 21.sp,
+                                    lineHeight = 25.sp
+                                ),
+                                color = GoldHi
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (runes.unknownCount > 0) {
+                                    "${runes.knownCount} known · ${runes.unknownCount} unknown bounties"
+                                } else {
+                                    "${runes.knownCount} bounties recorded"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = Ash
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_hunt),
+                            contentDescription = null,
+                            tint = Gold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HuntStatCell(
+                            label = "Total bosses",
+                            value = total.toString(),
+                            sub = "${data.meta.base} base · ${data.meta.dlc} Shadow of the Erdtree",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HuntStatCell(
+                            label = "Main bosses",
+                            value = data.meta.mains.toString(),
+                            sub = "Legends, Gods & Great Enemies",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HuntStatCell(
+                            label = "Mini-bosses",
+                            value = data.meta.minis.toString(),
+                            sub = "Field foes, invaders, contracts & NPCs",
+                            modifier = Modifier.weight(1f)
+                        )
+                        HuntStatCell(
+                            label = "Slain",
+                            value = killedCount.toString(),
+                            sub = "$mainKilled main · $miniKilled mini",
+                            valueColor = CrimsonInk,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HuntStatCell(
+                            label = "Not killed",
+                            value = left.toString(),
+                            sub = when {
+                                killedCount == 0 -> "The hunt has not yet begun"
+                                left == 0 -> "Every foe has fallen"
+                                else -> "Still standing between you and the throne"
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        HuntStatCell(
+                            label = "Shadow of the Erdtree",
+                            value = data.meta.dlc.toString(),
+                            sub = "$dlcKilled DLC bosses slain",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        HuntStatCell(
+                            label = "Deaths",
+                            value = formatNumber(totalDeaths),
+                            sub = if (totalDeaths == 0) {
+                                "No deaths recorded yet"
+                            } else {
+                                "${state.deaths.size} foes with tallies"
+                            },
+                            valueColor = if (totalDeaths > 0) CrimsonInk else Bone,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HuntStatCell(
+                            label = "Maps charted",
+                            value = data.tabs.size.toString(),
+                            sub = "${data.tabs.count { tab -> tabTallies.any { it.first.id == tab.id && it.second > 0 } }} with slain foes",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        SectionLabel("Bosses per map", Modifier.weight(1f))
+                        Text(
+                            text = "$killedCount / $total",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = Ash
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    tabTallies.forEachIndexed { index, (tab, k, c) ->
+                        if (index > 0) Spacer(Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = shortTabName(tab.id, tab.name),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                color = if (k > 0) Bone else BoneDim,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "$k / $c",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = if (k > 0) GoldHi else Ash
+                            )
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        ProgressBar(
+                            progress = if (c > 0) k.toFloat() / c else 0f,
+                            height = 4.dp,
+                            color = if (k > 0) GoldHi else GoldLine
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            // Title ladder
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(14.dp)) {
+                    SectionLabel("Title milestones")
+                    Spacer(Modifier.height(8.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -222,96 +376,6 @@ fun HuntScreen(
                                     }
                                 )
                             }
-                        }
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(12.dp))
-
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val wide = maxWidth >= 620.dp
-                if (wide) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        HuntStatCard(
-                            label = "Foes slain",
-                            value = "$killedCount / $total",
-                            caption = "$overallPct% of the compendium",
-                            iconRes = R.drawable.ic_skull,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HuntStatCard(
-                            label = "Runes earned",
-                            value = formatNumber(runes.total),
-                            caption = if (runes.unknownCount > 0) {
-                                "${runes.knownCount} known · ${runes.unknownCount} unknown"
-                            } else {
-                                "${runes.knownCount} known bounties"
-                            },
-                            iconRes = R.drawable.ic_hunt,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HuntStatCard(
-                            label = "Deaths recorded",
-                            value = formatNumber(totalDeaths),
-                            caption = if (topDeaths.isEmpty()) "No deaths marked yet" else "${topDeaths.size} foes with tallies",
-                            iconRes = R.drawable.ic_tomb,
-                            modifier = Modifier.weight(1f)
-                        )
-                        HuntStatCard(
-                            label = "Main bosses",
-                            value = "$mainKilled / ${data.meta.mains}",
-                            caption = "Main-line foes fallen",
-                            iconRes = R.drawable.ic_sword,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HuntStatCard(
-                                label = "Foes slain",
-                                value = "$killedCount / $total",
-                                caption = "$overallPct% of the compendium",
-                                iconRes = R.drawable.ic_skull,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HuntStatCard(
-                                label = "Runes earned",
-                                value = formatNumber(runes.total),
-                                caption = if (runes.unknownCount > 0) {
-                                    "${runes.knownCount} known · ${runes.unknownCount} unknown"
-                                } else {
-                                    "${runes.knownCount} known bounties"
-                                },
-                                iconRes = R.drawable.ic_hunt,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            HuntStatCard(
-                                label = "Deaths recorded",
-                                value = formatNumber(totalDeaths),
-                                caption = if (topDeaths.isEmpty()) "No deaths marked yet" else "${topDeaths.size} foes with tallies",
-                                iconRes = R.drawable.ic_tomb,
-                                modifier = Modifier.weight(1f)
-                            )
-                            HuntStatCard(
-                                label = "Main bosses",
-                                value = "$mainKilled / ${data.meta.mains}",
-                                caption = "Main-line foes fallen",
-                                iconRes = R.drawable.ic_sword,
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }
@@ -379,52 +443,18 @@ fun HuntScreen(
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-
-            // Tally by region
-            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                Column(Modifier.padding(14.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        SectionLabel("Tally by region", Modifier.weight(1f))
-                        Text(
-                            text = "$killedCount / $total",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = Ash
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    tabTallies.forEachIndexed { index, (tab, k, c) ->
-                        if (index > 0) Spacer(Modifier.height(10.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = shortTabName(tab.id, tab.name),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                color = if (k > 0) Bone else BoneDim,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$k / $c",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                color = if (k > 0) GoldHi else Ash
-                            )
-                        }
-                        Spacer(Modifier.height(5.dp))
-                        ProgressBar(
-                            progress = if (c > 0) k.toFloat() / c else 0f,
-                            height = 4.dp,
-                            color = if (k > 0) GoldHi else GoldLine
-                        )
-                    }
-                }
-            }
-
             if (topDeaths.isNotEmpty()) {
                 Spacer(Modifier.height(12.dp))
                 Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
                     Column(Modifier.padding(14.dp)) {
-                        SectionLabel("Where you fell most")
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            SectionLabel("Death log · Where you fell most", Modifier.weight(1f))
+                            Text(
+                                text = formatNumber(totalDeaths),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = CrimsonInk
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         topDeaths.forEachIndexed { index, (boss, deaths) ->
                             if (index > 0) {
@@ -531,58 +561,49 @@ fun HuntScreen(
 }
 
 @Composable
-private fun HuntStatCard(
+private fun HuntStatCell(
     label: String,
     value: String,
-    caption: String,
-    iconRes: Int,
-    modifier: Modifier = Modifier
+    sub: String,
+    modifier: Modifier = Modifier,
+    valueColor: Color = Bone
 ) {
     Column(
         modifier = modifier
-            .panel(shape = RoundedCornerShape(10.dp))
-            .padding(12.dp)
+            .panel(shape = RoundedCornerShape(9.dp))
+            .padding(horizontal = 11.dp, vertical = 9.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Icon(
-                painterResource(iconRes),
-                contentDescription = null,
-                tint = Gold,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 9.5.sp,
-                    letterSpacing = 1.3.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = Ash,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.height(6.dp))
         Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall.copy(
-                fontFamily = Cinzel,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 19.sp,
-                lineHeight = 23.sp
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                letterSpacing = 1.2.sp,
+                fontWeight = FontWeight.SemiBold
             ),
-            color = Bone,
+            color = Ash,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(3.dp))
         Text(
-            text = caption,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp, lineHeight = 15.sp),
+            text = value,
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontFamily = Cinzel,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 20.sp,
+                lineHeight = 23.sp
+            ),
+            color = valueColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = sub,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp, lineHeight = 14.sp),
             color = Ash,
-            maxLines = 2
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

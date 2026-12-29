@@ -71,6 +71,51 @@ class ProgressBackupTest {
     }
 
     @Test
+    fun roundTripPreservesVersionTwoSettings() {
+        val json = ProgressBackup.encode(
+            killed = setOf("r001"),
+            deaths = mapOf("r001" to 2),
+            foesView = "gallery",
+            armView = "grid",
+            wallpaper = "erdtree",
+            startTab = "Hunt",
+            keepAwake = true,
+            deathAlerts = false
+        )
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals("gallery", decoded.settings.foesView)
+        assertEquals("grid", decoded.settings.armView)
+        assertEquals("erdtree", decoded.settings.wallpaper)
+        assertEquals("Hunt", decoded.settings.startTab)
+        assertEquals(true, decoded.settings.keepAwake)
+        assertEquals(false, decoded.settings.deathAlerts)
+    }
+
+    @Test
+    fun decodeValidatesVersionTwoSettings() {
+        val json = """
+            {
+              "app": "tarnished-compendium",
+              "version": 2,
+              "killed": [],
+              "settings": {
+                "foesView": "grid",
+                "armView": "gallery",
+                "wallpaper": "custom",
+                "startTab": "atlas",
+                "keepAwake": "yes"
+              }
+            }
+        """.trimIndent()
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertNull(decoded.settings.foesView)
+        assertNull(decoded.settings.armView)
+        assertNull(decoded.settings.wallpaper)
+        assertEquals("Atlas", decoded.settings.startTab)
+        assertNull(decoded.settings.keepAwake)
+    }
+
+    @Test
     fun decodeAllowsExplicitEmptyProgress() {
         val decoded = ProgressBackup.decode(
             """{"app":"tarnished-compendium","version":1,"killed":[],"deaths":{}}""",

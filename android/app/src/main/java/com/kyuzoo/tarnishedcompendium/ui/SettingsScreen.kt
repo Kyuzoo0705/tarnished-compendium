@@ -1,20 +1,24 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -22,12 +26,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -36,11 +37,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -49,32 +47,46 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyuzoo.tarnishedcompendium.AppTab
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.NavStyle
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
+import com.kyuzoo.tarnishedcompendium.data.WallpaperOptions
+import com.kyuzoo.tarnishedcompendium.data.customWallpaperFile
 import com.kyuzoo.tarnishedcompendium.domain.HuntRules
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
+import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val GITHUB_URL = "https://github.com/kyuzoo0705/tarnished-compendium"
+private const val WEBSITE_URL = "https://kyuzoo0705.github.io/tarnished-compendium/"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -84,390 +96,586 @@ fun SettingsOverlay(
     vm: CompendiumViewModel
 ) {
     var confirmReset by remember { mutableStateOf(false) }
-    var showImport by remember { mutableStateOf(false) }
-    var importText by remember { mutableStateOf("") }
-    var importError by remember { mutableStateOf<String?>(null) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var backupOk by remember { mutableStateOf(true) }
+    var wallpaperStatus by remember { mutableStateOf<String?>(null) }
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
     val context = LocalContext.current
-    val clipboard = remember(context) {
-        context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    }
+    val scope = rememberCoroutineScope()
     val tick: () -> Unit = {
         if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBrush)
-            .pointerInput(Unit) { detectTapGestures { } }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = vm::closeSettings,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Panel, CircleShape)
-                        .border(1.dp, LineSoft, CircleShape)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chev_left),
-                        contentDescription = "Close settings",
-                        tint = Bone
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Settings",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = Bone,
-                    modifier = Modifier.weight(1f)
-                )
-                TagBadge(
-                    text = "On this device",
-                    contentColor = GoldHi,
-                    background = GoldSoft,
-                    borderColor = GoldLine,
-                    modifier = Modifier.padding(end = 6.dp)
-                )
+    val customExists = remember(state.customWallpaperRevision) {
+        customWallpaperFile(context).exists()
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val saved = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(vm.exportBackup().toByteArray(Charsets.UTF_8))
+                } ?: error("Could not open the chosen file.")
+            }.isSuccess
+            backupOk = saved
+            backupStatus = if (saved) {
+                "Backup saved to the chosen file."
+            } else {
+                "Could not write the backup file."
             }
+        }
+    }
 
-            Box(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = 720.dp)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 14.dp)
-                        .padding(top = 6.dp, bottom = 28.dp)
-                ) {
-                    SectionLabel("Navigation")
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        NavStyle.entries.forEach { style ->
-                            NavStyleCard(
-                                style = style,
-                                selected = state.navStyle == style,
-                                onClick = {
-                                    tick()
-                                    vm.setNavStyle(style)
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = state.navStyle.blurb,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = Ash
-                    )
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val parsed = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)
+                    ?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }
+                    ?: error("Could not read the selected file.")
+                ProgressBackup.decode(raw, data.bossById.keys).getOrThrow()
+            }
+            parsed.onSuccess { backup ->
+                tick()
+                vm.importBackup(backup)
+                backupOk = true
+                backupStatus = "Backup imported · ${backup.killed.size} slain · " +
+                    "${backup.deaths.values.sum()} deaths"
+            }.onFailure { error ->
+                backupOk = false
+                backupStatus = error.message ?: "Could not read that backup file."
+            }
+        }
+    }
 
-                    Spacer(Modifier.height(16.dp))
-                    SectionLabel("Motion & feedback")
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            ToggleRow(
-                                title = "Animations",
-                                subtitle = "Transitions, map pins, progress rings and overlays",
-                                checked = state.animations,
-                                onCheckedChange = vm::setAnimations
-                            )
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-                            ToggleRow(
-                                title = "Haptic feedback",
-                                subtitle = "A subtle tap on pins, kill toggles and navigation",
-                                checked = state.haptics,
-                                onCheckedChange = vm::setHaptics
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    SectionLabel("Ledger & pages")
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                            ToggleRow(
-                                title = "Hide slain foes",
-                                subtitle = "Keep the foe ledger focused on bosses still standing",
-                                checked = state.hideSlain,
-                                onCheckedChange = vm::setHideSlain
-                            )
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-                            Spacer(Modifier.height(10.dp))
-                            SectionLabel("Rows per page", color = Ash)
-                            Spacer(Modifier.height(2.dp))
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(0.dp)
-                            ) {
-                                HuntRules.PAGE_SIZE_OPTIONS.forEach { size ->
-                                    ChoiceChip(
-                                        label = size.toString(),
-                                        selected = state.foesPageSize == size && state.armPageSize == size,
-                                        onClick = { vm.setDefaultPageSize(size) }
-                                    )
-                                }
-                            }
-                            Text(
-                                text = "Applies to the foe ledger and the armory.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                                color = Ash,
-                                modifier = Modifier.padding(bottom = 8.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    SectionLabel("Progress & data")
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                        Column(Modifier.padding(14.dp)) {
-                            SettingsStatRow("Foes slain", "${state.killed.size} of ${data.bosses.size}")
-                            SettingsStatRow(
-                                "Runes earned",
-                                formatNumber(
-                                    state.killed.mapNotNull { data.bossById[it]?.runes }.sumOf { it.toLong() }
-                                )
-                            )
-                            SettingsStatRow("Deaths recorded", formatNumber(state.deaths.values.sum()))
-                            SettingsStatRow("Area maps", data.tabs.size.toString())
-                            Spacer(Modifier.height(10.dp))
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-                            Spacer(Modifier.height(12.dp))
-                            SectionLabel("Backup & restore", color = Ash)
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    tick()
-                                    val copied = runCatching {
-                                        clipboard.setPrimaryClip(
-                                            ClipData.newPlainText(
-                                                "Tarnished Compendium backup",
-                                                vm.exportBackup()
-                                            )
-                                        )
-                                    }.isSuccess
-                                    backupStatus = if (copied) {
-                                        "Backup JSON copied to clipboard."
-                                    } else {
-                                        "Could not copy the backup to the clipboard."
-                                    }
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, GoldLine),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_upload),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Text("Export progress to clipboard", style = MaterialTheme.typography.labelLarge)
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            OutlinedButton(
-                                onClick = {
-                                    tick()
-                                    importError = null
-                                    showImport = true
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, GoldLine),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_download),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Text("Import progress from backup", style = MaterialTheme.typography.labelLarge)
-                            }
-                            backupStatus?.let { status ->
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = status,
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
-                                    color = BoneDim
-                                )
-                            }
-                            Spacer(Modifier.height(12.dp))
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-                            Spacer(Modifier.height(12.dp))
-                            OutlinedButton(
-                                onClick = { confirmReset = true },
-                                shape = RoundedCornerShape(8.dp),
-                                border = BorderStroke(1.dp, Crimson.copy(alpha = 0.65f)),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonInk),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp),
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.ic_reset),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(Modifier.width(7.dp))
-                                Text("Reset hunt progress", style = MaterialTheme.typography.labelLarge)
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                    SectionLabel("About")
-                    Spacer(Modifier.height(8.dp))
-                    Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(
-                                text = "Tarnished Compendium",
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                                color = GoldHi
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "An offline field guide to the Lands Between. Boss dossiers, area maps, " +
-                                    "weapons, shields and armour are bundled with the app. Slain marks, deaths " +
-                                    "and settings never leave this device.",
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
-                                color = BoneDim
-                            )
-                        }
-                    }
+    val imageLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { importCustomWallpaper(context, uri) }
+                if (ok) {
+                    tick()
+                    vm.refreshCustomWallpaper()
+                    wallpaperStatus = "Custom wallpaper applied."
+                } else {
+                    wallpaperStatus = "Could not use that image. Try another one."
                 }
             }
         }
     }
 
-    if (showImport) {
-        AlertDialog(
-            onDismissRequest = {
-                showImport = false
-                importError = null
-            },
-            containerColor = Umber,
-            shape = RoundedCornerShape(12.dp),
-            titleContentColor = Bone,
-            textContentColor = BoneDim,
-            title = { Text("Import backup", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column {
-                    Text(
-                        "Paste a backup JSON exported from this app. Importing replaces your current slain marks, deaths and saved settings.",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = importText,
-                        onValueChange = {
-                            importText = it
-                            importError = null
-                        },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp),
-                        textStyle = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        placeholder = {
-                            Text(
-                                "Paste backup JSON here…",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = AshDim
-                            )
-                        },
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = Bone,
-                            unfocusedTextColor = Bone,
-                            cursorColor = GoldHi,
-                            focusedBorderColor = Gold,
-                            unfocusedBorderColor = LineSoft,
-                            focusedContainerColor = Panel,
-                            unfocusedContainerColor = Panel,
-                            focusedPlaceholderColor = AshDim,
-                            unfocusedPlaceholderColor = AshDim
-                        )
-                    )
-                    importError?.let { error ->
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            text = error,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                            color = CrimsonInk
-                        )
-                    }
-                    Spacer(Modifier.height(4.dp))
-                    TextButton(
+    OverlayWindow(
+        title = "Settings",
+        onDismiss = vm::closeSettings,
+        closeDescription = "Close settings",
+        trailing = {
+            TagBadge(
+                text = "On this device",
+                contentColor = GoldHi,
+                background = GoldSoft,
+                borderColor = GoldLine,
+                modifier = Modifier.padding(end = 6.dp)
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 14.dp)
+                .padding(top = 12.dp, bottom = 30.dp)
+        ) {
+            // ---- Navigation ----
+            SectionLabel("Navigation")
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                NavStyle.entries.forEach { style ->
+                    NavStyleCard(
+                        style = style,
+                        selected = state.navStyle == style,
                         onClick = {
-                            val pasted = runCatching {
-                                clipboard.primaryClip
-                                    ?.getItemAt(0)
-                                    ?.coerceToText(context)
-                                    ?.toString()
-                            }.getOrNull()
-                            if (pasted.isNullOrBlank()) {
-                                importError = "Clipboard is empty."
-                            } else {
-                                importText = pasted
-                                importError = null
-                            }
-                        }
-                    ) {
-                        Text("Paste from clipboard", color = GoldHi)
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    val parsed = ProgressBackup.decode(importText, data.bossById.keys)
-                    parsed.onSuccess { backup ->
-                        tick()
-                        vm.importBackup(backup)
-                        backupStatus = "Backup imported · ${backup.killed.size} slain · " +
-                            "${backup.deaths.values.sum()} deaths"
-                        showImport = false
-                        importText = ""
-                        importError = null
-                    }.onFailure { error ->
-                        importError = error.message ?: "Could not read that backup."
-                    }
-                }) {
-                    Text("Import", color = GoldHi, fontWeight = FontWeight.SemiBold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    showImport = false
-                    importError = null
-                }) {
-                    Text("Cancel", color = BoneDim)
+                            tick()
+                            vm.setNavStyle(style)
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
-        )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = state.navStyle.blurb,
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = Ash
+            )
+            Spacer(Modifier.height(12.dp))
+            SectionLabel("Preferred start tab", color = Ash)
+            Spacer(Modifier.height(2.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)
+            ) {
+                AppTab.entries.forEach { tab ->
+                    ChoiceChip(
+                        label = tab.label,
+                        selected = state.startTab == tab,
+                        onClick = {
+                            tick()
+                            vm.setStartTab(tab)
+                        }
+                    )
+                }
+            }
+
+            // ---- Wallpaper ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Wallpaper")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Choose the backdrop behind the compendium or pick a photo from your phone. " +
+                    "Panels stay dark so text remains readable.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                color = Ash
+            )
+            Spacer(Modifier.height(8.dp))
+            val presetRows = listOf(
+                listOf(WallpaperOptions.DEFAULT to "Default", "erdtree" to "Erdtree"),
+                listOf("crimson" to "Crimson", "glintstone" to "Glintstone")
+            )
+            presetRows.forEachIndexed { rowIndex, row ->
+                if (rowIndex > 0) Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    row.forEach { (id, label) ->
+                        WallpaperTile(
+                            label = label,
+                            selected = state.wallpaper == id,
+                            onClick = {
+                                tick()
+                                vm.setWallpaper(id)
+                                wallpaperStatus = null
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            CompendiumBackground(
+                                wallpaper = id,
+                                revision = state.customWallpaperRevision,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val thumbShape = RoundedCornerShape(7.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(width = 72.dp, height = 46.dp)
+                                .clip(thumbShape)
+                                .border(
+                                    1.dp,
+                                    if (state.wallpaper == WallpaperOptions.CUSTOM) Gold else LineSoft,
+                                    thumbShape
+                                )
+                        ) {
+                            if (customExists) {
+                                CompendiumBackground(
+                                    wallpaper = WallpaperOptions.CUSTOM,
+                                    revision = state.customWallpaperRevision,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier.fillMaxSize().background(ScreenBrush),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.ic_image),
+                                        contentDescription = null,
+                                        tint = GoldLine,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = if (customExists) "Custom image" else "Custom wallpaper",
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                                color = Bone,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = if (customExists) {
+                                    if (state.wallpaper == WallpaperOptions.CUSTOM) {
+                                        "Active · saved on this device"
+                                    } else {
+                                        "Saved on this device"
+                                    }
+                                } else {
+                                    "Pick a photo from your phone"
+                                },
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                                color = Ash,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (customExists) {
+                            ChoiceChip(
+                                label = if (state.wallpaper == WallpaperOptions.CUSTOM) "Active" else "Use",
+                                selected = state.wallpaper == WallpaperOptions.CUSTOM,
+                                onClick = {
+                                    tick()
+                                    vm.setWallpaper(WallpaperOptions.CUSTOM)
+                                    wallpaperStatus = null
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                imageLauncher.launch("image/*")
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_image),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                if (customExists) "Change image" else "Choose image",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (customExists) {
+                            OutlinedButton(
+                                onClick = {
+                                    tick()
+                                    vm.removeCustomWallpaper()
+                                    wallpaperStatus = "Custom wallpaper deleted."
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, Crimson.copy(alpha = 0.55f)),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonInk),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
+                                modifier = Modifier.heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_trash),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(Modifier.width(5.dp))
+                                Text("Delete", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                    if (state.wallpaper != WallpaperOptions.DEFAULT) {
+                        Spacer(Modifier.height(6.dp))
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                vm.setWallpaper(WallpaperOptions.DEFAULT)
+                                wallpaperStatus = "Wallpaper removed · default restored."
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Bone),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_x),
+                                contentDescription = null,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Remove active wallpaper", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                    wallpaperStatus?.let { status ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                            color = BoneDim
+                        )
+                    }
+                }
+            }
+
+            // ---- Motion & feedback ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Motion & feedback")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    ToggleRow(
+                        title = "Animations",
+                        subtitle = "Transitions, map pins, progress rings and overlays",
+                        checked = state.animations,
+                        onCheckedChange = vm::setAnimations
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    ToggleRow(
+                        title = "Haptic feedback",
+                        subtitle = "A subtle tap on pins, kill toggles, deaths and navigation",
+                        checked = state.haptics,
+                        onCheckedChange = vm::setHaptics
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    ToggleRow(
+                        title = "Death effects",
+                        subtitle = "Show the crimson death flourish and buzzing when a death is added",
+                        checked = state.deathAlerts,
+                        onCheckedChange = vm::setDeathAlerts
+                    )
+                }
+            }
+
+            // ---- Ledger & pages ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Ledger & pages")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    ToggleRow(
+                        title = "Hide slain foes",
+                        subtitle = "Keep the foe ledger focused on bosses still standing",
+                        checked = state.hideSlain,
+                        onCheckedChange = vm::setHideSlain
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    ToggleRow(
+                        title = "Keep screen awake",
+                        subtitle = "Prevent the display from sleeping while the app is open",
+                        checked = state.keepAwake,
+                        onCheckedChange = vm::setKeepAwake
+                    )
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(10.dp))
+                    SectionLabel("Rows per page", color = Ash)
+                    Spacer(Modifier.height(2.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        HuntRules.PAGE_SIZE_OPTIONS.forEach { size ->
+                            ChoiceChip(
+                                label = size.toString(),
+                                selected = state.foesPageSize == size && state.armPageSize == size,
+                                onClick = {
+                                    tick()
+                                    vm.setDefaultPageSize(size)
+                                }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Applies to the foe ledger and the armory. You can change it per list from the pager.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+            }
+
+            // ---- Progress & data ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Progress & data")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(14.dp)) {
+                    SettingsStatRow("Foes slain", "${state.killed.size} of ${data.bosses.size}")
+                    SettingsStatRow(
+                        "Runes earned",
+                        formatNumber(
+                            state.killed.mapNotNull { data.bossById[it]?.runes }.sumOf { it.toLong() }
+                        )
+                    )
+                    SettingsStatRow("Deaths recorded", formatNumber(state.deaths.values.sum()))
+                    SettingsStatRow("Area maps", data.tabs.size.toString())
+                    Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(12.dp))
+                    SectionLabel("Backup & restore", color = Ash)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Save progress and settings to a JSON file you choose. Custom wallpaper images stay " +
+                            "on this device and are not included in the file.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            tick()
+                            val date = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE)
+                            exportLauncher.launch("tarnished-compendium-backup-$date.json")
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, GoldLine),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_upload),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Export progress to JSON file", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            tick()
+                            importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                        },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, GoldLine),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_download),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Import progress from JSON file", style = MaterialTheme.typography.labelLarge)
+                    }
+                    backupStatus?.let { status ->
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                            color = if (backupOk) BoneDim else CrimsonInk
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { confirmReset = true },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Crimson.copy(alpha = 0.65f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonInk),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_reset),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Reset hunt progress", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            // ---- About ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("About")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(
+                        text = "Tarnished Compendium",
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                        color = GoldHi
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "An offline field guide to the Lands Between. Boss dossiers, area maps, " +
+                            "weapons, shields and armour are bundled with the app. Slain marks, deaths " +
+                            "and settings never leave this device.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 18.sp),
+                        color = BoneDim
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                openUrl(context, GITHUB_URL)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_link),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("GitHub", style = MaterialTheme.typography.labelMedium)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                openUrl(context, WEBSITE_URL)
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_globe),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Website", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (confirmReset) {
@@ -498,6 +706,75 @@ fun SettingsOverlay(
                     Text("Cancel", color = BoneDim)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun WallpaperTile(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    preview: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Gold else LineSoft,
+        animationSpec = tween(180),
+        label = "wallpaperBorder"
+    )
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(if (selected) GoldSoft else Panel, shape)
+            .border(1.dp, borderColor, shape)
+            .semantics {
+                this.selected = selected
+                role = Role.RadioButton
+                contentDescription = "$label wallpaper"
+            }
+            .clickable(role = Role.RadioButton, onClick = onClick)
+            .padding(6.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(74.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .border(1.dp, LineSoft, RoundedCornerShape(7.dp))
+        ) {
+            preview()
+            if (selected) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(Gold, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        tint = GoldInk,
+                        modifier = Modifier.size(11.dp)
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = 11.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+            ),
+            color = if (selected) GoldHi else BoneDim,
+            maxLines = 1,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -665,5 +942,27 @@ private fun NavDots(color: Color) {
         repeat(4) {
             Box(Modifier.size(4.dp).clip(CircleShape).background(color))
         }
+    }
+}
+
+private fun importCustomWallpaper(context: Context, uri: Uri): Boolean = runCatching {
+    val temp = File(context.cacheDir, "wallpaper_import.tmp")
+    context.contentResolver.openInputStream(uri)?.use { input ->
+        temp.outputStream().use { output -> input.copyTo(output) }
+    } ?: error("Could not open the selected image.")
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(temp.absolutePath, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+        temp.delete()
+        error("That file is not an image.")
+    }
+    temp.copyTo(customWallpaperFile(context), overwrite = true)
+    temp.delete()
+    true
+}.getOrDefault(false)
+
+private fun openUrl(context: Context, url: String) {
+    runCatching {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 }

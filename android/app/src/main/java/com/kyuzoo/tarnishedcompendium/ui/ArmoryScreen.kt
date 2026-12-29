@@ -1,5 +1,6 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -28,6 +29,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +54,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
@@ -180,13 +187,21 @@ private fun ArmoryListPane(
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
+    val gridState = rememberLazyGridState()
     val motion = LocalMotionEnabled.current
+    var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" || state.armDlc != "all"
+    val activeFilterCount = listOf(
+        state.armQuery.isNotBlank(),
+        state.armCat != "all",
+        state.armDlc != "all"
+    ).count { it }
     LaunchedEffect(
         state.armPage, state.armPageSize, state.armQuery, state.armCat, state.armDlc,
-        state.armKind, state.armorView
+        state.armKind, state.armorView, state.armView
     ) {
         if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
+        if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
     }
 
     val catOptions = remember(categories) {
@@ -226,24 +241,53 @@ private fun ArmoryListPane(
             Spacer(Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                DropdownChoice(
-                    label = "Category",
-                    options = catOptions,
-                    selected = state.armCat,
-                    onSelect = vm::setArmCat,
-                    iconRes = R.drawable.ic_filter,
+                FilterToggleButton(
+                    open = filtersOpen,
+                    activeCount = activeFilterCount,
+                    onToggle = { filtersOpen = !filtersOpen },
                     modifier = Modifier.weight(1f)
                 )
-                DropdownChoice(
-                    label = "Origin",
-                    options = originOptions,
-                    selected = state.armDlc,
-                    onSelect = vm::setArmDlc,
-                    iconRes = R.drawable.ic_map,
-                    modifier = Modifier.weight(1f)
+                ViewModeChips(
+                    options = listOf(
+                        "cards" to "Cards",
+                        "list" to "List",
+                        "grid" to "Grid"
+                    ),
+                    selected = state.armView,
+                    onSelect = vm::setArmView,
+                    modifier = Modifier.weight(1.55f)
                 )
+            }
+            AnimatedVisibility(visible = filtersOpen) {
+                Column(
+                    modifier = Modifier.padding(top = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        DropdownChoice(
+                            label = "Category",
+                            options = catOptions,
+                            selected = state.armCat,
+                            onSelect = vm::setArmCat,
+                            iconRes = R.drawable.ic_filter,
+                            modifier = Modifier.weight(1f)
+                        )
+                        DropdownChoice(
+                            label = "Origin",
+                            options = originOptions,
+                            selected = state.armDlc,
+                            onSelect = vm::setArmDlc,
+                            iconRes = R.drawable.ic_map,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
             if (state.armKind == "armors") {
                 Spacer(Modifier.height(2.dp))
@@ -307,15 +351,34 @@ private fun ArmoryListPane(
                     body = "Try a different name, category or origin."
                 )
             }
-        } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                if (showingSets && setPage != null) {
+        } else if (showingSets && setPage != null) {
+            if (state.armView == "grid") {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    gridItems(setPage.items, key = { "set-${it.name}" }) { group ->
+                        ArmorSetTile(
+                            group = group,
+                            selectedId = if (dualPane) state.selectedItemId else null,
+                            onPieceClick = { item ->
+                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                            }
+                        )
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     items(setPage.items, key = { "set-${it.name}" }) { group ->
                         val enterModifier = if (motion) {
                             Modifier.animateItem(
@@ -332,10 +395,62 @@ private fun ArmoryListPane(
                             onPieceClick = { item ->
                                 if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                             },
-                            modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                            modifier = Modifier.widthIn(max = 760.dp).then(enterModifier),
+                            compact = state.armView == "list"
                         )
                     }
-                } else if (itemPage != null) {
+                }
+            }
+            PaginationBar(
+                page = setPage,
+                onPage = vm::setArmPage,
+                onPageSize = vm::setArmPageSize
+            )
+        } else if (itemPage != null) {
+            when (state.armView) {
+                "list" -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    items(itemPage.items, key = { it.id }) { item ->
+                        GearListRow(
+                            item = item,
+                            selected = dualPane && state.selectedItemId == item.id,
+                            onClick = {
+                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                            },
+                            modifier = Modifier.widthIn(max = 760.dp)
+                        )
+                    }
+                }
+                "grid" -> LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    state = gridState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    gridItems(itemPage.items, key = { it.id }) { item ->
+                        GearGridTile(
+                            item = item,
+                            selected = dualPane && state.selectedItemId == item.id,
+                            onClick = {
+                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                            }
+                        )
+                    }
+                }
+                else -> LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     items(itemPage.items, key = { it.id }) { item ->
                         val enterModifier = if (motion) {
                             Modifier.animateItem(
@@ -357,19 +472,11 @@ private fun ArmoryListPane(
                     }
                 }
             }
-            if (showingSets && setPage != null) {
-                PaginationBar(
-                    page = setPage,
-                    onPage = vm::setArmPage,
-                    onPageSize = vm::setArmPageSize
-                )
-            } else if (itemPage != null) {
-                PaginationBar(
-                    page = itemPage,
-                    onPage = vm::setArmPage,
-                    onPageSize = vm::setArmPageSize
-                )
-            }
+            PaginationBar(
+                page = itemPage,
+                onPage = vm::setArmPage,
+                onPageSize = vm::setArmPageSize
+            )
         }
     }
 }
@@ -458,7 +565,8 @@ private fun ArmorSetCard(
     group: ArmorSetGroup,
     selectedId: String?,
     onPieceClick: (GearItem) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compact: Boolean = false
 ) {
     var expanded by rememberSaveable(group.name) { mutableStateOf(false) }
     val motion = LocalMotionEnabled.current
@@ -467,34 +575,56 @@ private fun ArmorSetCard(
         animationSpec = tween(if (motion) 200 else 0),
         label = "setChevron"
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
+    val tileShape = RoundedCornerShape(10.dp)
     val dlc = group.pieces.any { it.dlc }
     val totalWeight = group.pieces.sumOf { it.weight }
-    Column(modifier = modifier.fillMaxWidth().panel(shape = shape)) {
+    val pieceSummary = group.pieces.joinToString(" · ") { it.category }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(
+                shape = shape,
+                selected = expanded,
+                background = if (expanded) {
+                    Brush.verticalGradient(listOf(Color(0xFF241D13), Color(0xFF130F0B)))
+                } else {
+                    CardBrush
+                }
+            )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(
                     onClickLabel = if (expanded) "Collapse ${group.name}" else "Expand ${group.name}"
                 ) { expanded = !expanded }
-                .padding(10.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 10.dp,
+                    top = if (compact) 8.dp else 12.dp,
+                    bottom = if (compact) 8.dp else 12.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
         ) {
-            val tileShape = RoundedCornerShape(8.dp)
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(if (compact) 40.dp else 48.dp)
                     .clip(tileShape)
-                    .background(GoldGradSoft, tileShape)
-                    .border(1.dp, GoldLine, tileShape),
+                    .background(if (expanded) GoldGrad else GoldGradSoft, tileShape)
+                    .border(
+                        1.dp,
+                        if (expanded) GoldHi.copy(alpha = 0.55f) else GoldLine,
+                        tileShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(if (group.isSet) R.drawable.ic_armory else R.drawable.ic_chest),
                     contentDescription = null,
-                    tint = GoldHi,
-                    modifier = Modifier.size(21.dp)
+                    tint = if (expanded) GoldInk else GoldHi,
+                    modifier = Modifier.size(if (compact) 19.dp else 23.dp)
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
@@ -504,8 +634,11 @@ private fun ArmorSetCard(
                 ) {
                     Text(
                         text = group.name,
-                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
-                        color = Bone,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = if (compact) 13.5.sp else 14.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = if (expanded) GoldHi else Bone,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -515,7 +648,11 @@ private fun ArmorSetCard(
                 Spacer(Modifier.height(3.dp))
                 Text(
                     text = if (group.isSet) {
-                        "${group.pieces.size} pieces · ${formatStat(totalWeight)} total weight"
+                        if (compact) {
+                            "${group.pieces.size} pieces · ${formatStat(totalWeight)} weight"
+                        } else {
+                            pieceSummary
+                        }
                     } else {
                         "${group.pieces.size} pieces outside a set"
                     },
@@ -524,32 +661,54 @@ private fun ArmorSetCard(
                         fontWeight = FontWeight.Normal,
                         letterSpacing = 0.1.sp
                     ),
-                    color = Ash,
+                    color = BoneDim,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!compact) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${group.pieces.size} pieces · ${formatStat(totalWeight)} total weight",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.3.sp
+                        ),
+                        color = if (expanded) Gold else Ash,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             Box(
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clip(CircleShape)
-                    .background(GoldSoft, CircleShape)
-                    .border(1.dp, GoldLine, CircleShape),
+                    .background(if (expanded) GoldSoft else Panel, CircleShape)
+                    .border(1.dp, if (expanded) Gold else GoldLine, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     painter = painterResource(R.drawable.ic_chev_down),
                     contentDescription = null,
-                    tint = GoldHi,
+                    tint = if (expanded) GoldHi else BoneDim,
                     modifier = Modifier
-                        .size(15.dp)
+                        .size(16.dp)
                         .graphicsLayer { rotationZ = chevron }
                 )
             }
         }
         if (expanded) {
-            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
-            Column {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, GoldLine, Color.Transparent)
+                        )
+                    )
+            )
+            Column(Modifier.padding(vertical = 2.dp)) {
                 group.pieces.forEachIndexed { index, piece ->
                     if (index > 0) {
                         Box(
@@ -564,6 +723,190 @@ private fun ArmorSetCard(
                         piece = piece,
                         selected = piece.id == selectedId,
                         onClick = { onPieceClick(piece) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArmorSetTile(
+    group: ArmorSetGroup,
+    selectedId: String?,
+    onPieceClick: (GearItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var expanded by rememberSaveable(group.name) { mutableStateOf(false) }
+    val motion = LocalMotionEnabled.current
+    val chevron by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(if (motion) 200 else 0),
+        label = "setTileChevron"
+    )
+    val shape = RoundedCornerShape(12.dp)
+    val dlc = group.pieces.any { it.dlc }
+    val totalWeight = group.pieces.sumOf { it.weight }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(
+                shape = shape,
+                selected = expanded,
+                background = if (expanded) {
+                    Brush.verticalGradient(listOf(Color(0xFF241D13), Color(0xFF130F0B)))
+                } else {
+                    CardBrush
+                }
+            )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(
+                    onClickLabel = if (expanded) "Collapse ${group.name}" else "Expand ${group.name}"
+                ) { expanded = !expanded }
+                .padding(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val tileShape = RoundedCornerShape(9.dp)
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(tileShape)
+                        .background(if (expanded) GoldGrad else GoldGradSoft, tileShape)
+                        .border(
+                            1.dp,
+                            if (expanded) GoldHi.copy(alpha = 0.55f) else GoldLine,
+                            tileShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(if (group.isSet) R.drawable.ic_armory else R.drawable.ic_chest),
+                        contentDescription = null,
+                        tint = if (expanded) GoldInk else GoldHi,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    painter = painterResource(R.drawable.ic_chev_down),
+                    contentDescription = null,
+                    tint = if (expanded) GoldHi else Ash,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .graphicsLayer { rotationZ = chevron }
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = group.name,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (expanded) GoldHi else Bone,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (dlc) TagBadge("DLC")
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = if (group.isSet) {
+                    "${group.pieces.size} pieces · ${formatStat(totalWeight)} weight"
+                } else {
+                    "${group.pieces.size} pieces outside a set"
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.1.sp
+                ),
+                color = Ash,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (expanded) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, GoldLine, Color.Transparent)
+                        )
+                    )
+            )
+            group.pieces.forEachIndexed { index, piece ->
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp)
+                            .height(1.dp)
+                            .background(LineSoft.copy(alpha = 0.7f))
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .background(
+                            if (piece.id == selectedId) GoldSoft.copy(alpha = 0.55f)
+                            else androidx.compose.ui.graphics.Color.Transparent
+                        )
+                        .clickable(onClickLabel = "View ${piece.name} details") {
+                            onPieceClick(piece)
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(gearGlyphRes(piece)),
+                        contentDescription = null,
+                        tint = GoldHi,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            text = piece.name,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = Bone,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${piece.category} · ${formatStat(piece.weight)}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Normal
+                            ),
+                            color = Ash,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chev_right),
+                        contentDescription = null,
+                        tint = AshDim,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }
@@ -721,6 +1064,30 @@ private fun GearCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (item.passive.isNotBlank()) {
+                    Spacer(Modifier.height(3.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_weak),
+                            contentDescription = null,
+                            tint = Gold,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = "Passive · ${item.passive}",
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp
+                            ),
+                            color = Parch,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
             Icon(
                 painter = painterResource(R.drawable.ic_chev_right),
@@ -728,6 +1095,209 @@ private fun GearCard(
                 tint = AshDim,
                 modifier = Modifier.size(16.dp)
             )
+        }
+    }
+}
+
+@Composable
+private fun GearListRow(
+    item: GearItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(shape = shape, selected = selected)
+            .heightIn(min = 60.dp)
+            .clickable(onClickLabel = "View details", onClick = onClick)
+            .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        val tileShape = RoundedCornerShape(7.dp)
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(tileShape)
+                .background(GoldGradSoft, tileShape)
+                .border(1.dp, if (selected) Gold else GoldLine, tileShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(gearGlyphRes(item)),
+                contentDescription = null,
+                tint = GoldHi,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp, lineHeight = 17.sp),
+                    color = Bone,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (item.dlc) TagBadge("DLC")
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = buildString {
+                    append(item.category)
+                    append(" · Weight ")
+                    append(formatStat(item.weight))
+                    if (item.kind == "armors" && item.armorSet.isNotBlank()) {
+                        append(" · ")
+                        append(item.armorSet)
+                    } else {
+                        append(" · ")
+                        append(gearSummary(item))
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.1.sp
+                ),
+                color = Ash,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.passive.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_weak),
+                        contentDescription = null,
+                        tint = Gold,
+                        modifier = Modifier.size(10.dp)
+                    )
+                    Text(
+                        text = "Passive · ${item.passive}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 10.5.sp,
+                            lineHeight = 14.sp
+                        ),
+                        color = Parch,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chev_right),
+            contentDescription = null,
+            tint = AshDim,
+            modifier = Modifier.size(15.dp)
+        )
+    }
+}
+
+@Composable
+private fun GearGridTile(
+    item: GearItem,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(shape = RoundedCornerShape(9.dp), selected = selected)
+            .clickable(onClickLabel = "View details", onClick = onClick)
+            .padding(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            val tileShape = RoundedCornerShape(8.dp)
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(tileShape)
+                    .background(GoldGradSoft, tileShape)
+                    .border(1.dp, if (selected) Gold else GoldLine, tileShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(gearGlyphRes(item)),
+                    contentDescription = null,
+                    tint = GoldHi,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = Bone,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = if (item.kind == "armors" && item.armorSet.isNotBlank()) {
+                        item.armorSet
+                    } else {
+                        "${item.category} · ${formatStat(item.weight)}"
+                    },
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.Normal,
+                        letterSpacing = 0.1.sp
+                    ),
+                    color = Ash,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (item.dlc) TagBadge("DLC")
+        }
+        Spacer(Modifier.height(7.dp))
+        Text(
+            text = gearSummary(item),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            color = GoldHi,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (item.passive.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_weak),
+                    contentDescription = null,
+                    tint = Gold,
+                    modifier = Modifier.padding(top = 1.dp).size(10.dp)
+                )
+                Text(
+                    text = item.passive,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = Parch,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1036,57 +1606,21 @@ fun ItemOverlay(
     item: GearItem,
     onDismiss: () -> Unit
 ) {
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ScreenBrush)
-            .pointerInput(Unit) { detectTapGestures { } }
+    OverlayWindow(
+        title = "Armory",
+        onDismiss = onDismiss,
+        closeDescription = "Close item details",
+        trailing = {
+            if (item.dlc) {
+                TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
+            }
+        }
     ) {
-        Column(
+        GearDetail(
+            item = item,
             modifier = Modifier
                 .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Panel, CircleShape)
-                        .border(1.dp, LineSoft, CircleShape)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chev_left),
-                        contentDescription = "Close item details",
-                        tint = Bone
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Armory",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = Bone,
-                    modifier = Modifier.weight(1f)
-                )
-                if (item.dlc) {
-                    TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))
-                }
-            }
-            GearDetail(
-                item = item,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 14.dp)
-            )
-        }
+                .padding(horizontal = 14.dp)
+        )
     }
 }

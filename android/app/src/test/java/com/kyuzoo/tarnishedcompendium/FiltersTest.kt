@@ -145,6 +145,33 @@ class FiltersTest {
     }
 
     @Test
+    fun armorySearchMatchesWeaponPassiveAndSkill() {
+        val items = listOf(
+            GearItem(
+                id = "w1",
+                kind = "weapons",
+                name = "Broadsword",
+                category = "Straight Swords",
+                dlc = false,
+                weight = 4.0,
+                skill = "Square Off",
+                passive = "Causes blood loss buildup"
+            ),
+            GearItem(
+                id = "w2",
+                kind = "weapons",
+                name = "Milady",
+                category = "Light Greatswords",
+                dlc = true,
+                weight = 3.5,
+                skill = "Wing Stance"
+            )
+        )
+        assertEquals(listOf("w1"), ArmoryFilters.apply(items, "blood loss", "all", "all").map { it.id })
+        assertEquals(listOf("w2"), ArmoryFilters.apply(items, "wing stance", "all", "all").map { it.id })
+    }
+
+    @Test
     fun armorGroupsGroupSetsSortedAndIndividualPiecesLast() {
         fun piece(id: String, set: String = "") = GearItem(
             id = id,

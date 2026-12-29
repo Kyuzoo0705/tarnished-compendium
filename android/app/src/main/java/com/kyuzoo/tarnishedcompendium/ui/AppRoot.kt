@@ -1,5 +1,6 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -55,6 +56,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +64,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -73,6 +76,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -118,6 +122,8 @@ fun AppRoot(vm: CompendiumViewModel) {
     var splashDone by remember { mutableStateOf(false) }
     var slainNoticeId by remember { mutableStateOf<String?>(null) }
     var seenKilled by remember { mutableStateOf<Set<String>?>(null) }
+    var deathFlourish by remember { mutableStateOf<Pair<Int, String?>?>(null) }
+    val haptic = LocalHapticFeedback.current
 
     LaunchedEffect(Unit) {
         delay(1750)
@@ -131,13 +137,32 @@ fun AppRoot(vm: CompendiumViewModel) {
         val added = state.killed - previous
         if (added.size == 1) slainNoticeId = added.first()
     }
+    LaunchedEffect(state.deathSerial) {
+        if (state.deathSerial <= 0 || !state.deathAlerts) return@LaunchedEffect
+        if (state.haptics) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (state.animations) {
+            deathFlourish = state.deathSerial to state.deathBossId?.let { data?.bossById?.get(it)?.name }
+        }
+    }
+
+    val overlayOpen = data != null && (
+        state.overlayBossId != null || state.overlayItemId != null || state.showSettings
+    )
+    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     when {
         data == null && state.error != null -> ErrorScreen(
             message = state.error,
             onRetry = vm::load
         )
-        else -> Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
+        else -> Box(modifier = Modifier.fillMaxSize()) {
+            CompendiumBackground(
+                wallpaper = state.wallpaper,
+                revision = state.customWallpaperRevision,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (overlayOpen && canBlur) Modifier.blur(16.dp) else Modifier)
+            )
             if (data != null) {
                 LoadedApp(data = data, state = state, vm = vm)
             }
@@ -158,6 +183,17 @@ fun AppRoot(vm: CompendiumViewModel) {
                         if (slainNoticeId == noticeBoss.id) slainNoticeId = null
                     },
                     modifier = Modifier.fillMaxSize().zIndex(20f)
+                )
+            }
+            val flourish = deathFlourish
+            if (flourish != null && state.animations) {
+                DeathFlourish(
+                    serial = flourish.first,
+                    bossName = flourish.second,
+                    onFinished = {
+                        if (deathFlourish?.first == flourish.first) deathFlourish = null
+                    },
+                    modifier = Modifier.fillMaxSize().zIndex(21f)
                 )
             }
         }
@@ -507,6 +543,123 @@ private fun bannerAlpha(t: Float): Float = when {
 }
 
 @Composable
+private fun DeathFlourish(
+    serial: Int,
+    bossName: String?,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(serial) {
+        progress.snapTo(0f)
+        progress.animateTo(1f, tween(1550, easing = LinearEasing))
+        onFinished()
+    }
+    val widthDp = LocalConfiguration.current.screenWidthDp
+    val titleSize = (widthDp * 0.082f).coerceIn(30f, 56f).sp
+    val nameSize = (widthDp * 0.021f).coerceIn(14f, 20f).sp
+    Box(
+        modifier = modifier
+            .graphicsLayer { alpha = deathAlpha(progress.value) }
+            .drawBehind {
+                drawRect(color = Color(0x66000000))
+                drawRect(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0x805A0E0A),
+                            Color(0xD90D0403)
+                        ),
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = maxOf(size.width, size.height) * 0.78f
+                    )
+                )
+            }
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Assertive },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth(0.78f)
+                    .height(1.dp)
+                    .graphicsLayer {
+                        val t = progress.value
+                        scaleX = FastOutSlowInEasing.transform((t / 0.18f).coerceIn(0f, 1f))
+                    }
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, CrimsonHi.copy(alpha = 0.7f), Color.Transparent)
+                        )
+                    )
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = "YOU DIED",
+                style = MaterialTheme.typography.displaySmall.copy(
+                    fontFamily = Cinzel,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = titleSize,
+                    lineHeight = (titleSize.value * 1.1f).sp,
+                    letterSpacing = 5.sp
+                ),
+                color = Color(0xFFE0695C),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.graphicsLayer {
+                    val t = progress.value
+                    val k = FastOutSlowInEasing.transform((t / 0.22f).coerceIn(0f, 1f))
+                    alpha = k
+                    scaleX = 0.94f + 0.06f * k
+                    scaleY = 0.94f + 0.06f * k
+                }
+            )
+            if (bossName != null) {
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "Felled by $bossName",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = CormorantItalic,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = nameSize,
+                        lineHeight = (nameSize.value * 1.3f).sp
+                    ),
+                    color = BoneDim,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.graphicsLayer {
+                        val t = progress.value
+                        val k = FastOutSlowInEasing.transform(((t - 0.12f) / 0.2f).coerceIn(0f, 1f))
+                        alpha = k
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "DEATH RECORDED",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = Jost,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 10.sp,
+                    letterSpacing = 2.4.sp
+                ),
+                color = CrimsonInk,
+                modifier = Modifier.graphicsLayer {
+                    val t = progress.value
+                    val k = FastOutSlowInEasing.transform(((t - 0.18f) / 0.2f).coerceIn(0f, 1f))
+                    alpha = k
+                }
+            )
+        }
+    }
+}
+
+private fun deathAlpha(t: Float): Float = when {
+    t < 0.12f -> (t / 0.12f).coerceIn(0f, 1f)
+    t <= 0.74f -> 1f
+    else -> (1f - (t - 0.74f) / 0.26f).coerceIn(0f, 1f)
+}
+
+@Composable
 private fun ErrorScreen(message: String, onRetry: () -> Unit) {
     Column(
         modifier = Modifier
@@ -569,6 +722,13 @@ private fun LoadedApp(
         vm.setTab(tab)
     }
     val motion = state.animations
+    val view = LocalView.current
+    DisposableEffect(state.keepAwake) {
+        view.keepScreenOn = state.keepAwake
+        onDispose { view.keepScreenOn = false }
+    }
+    val overlayOpen = state.showSettings || state.overlayBossId != null || state.overlayItemId != null
+    val canBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
     val nextToast = state.toastQueue.firstOrNull()
     LaunchedEffect(nextToast) {
@@ -594,23 +754,50 @@ private fun LoadedApp(
         LocalMotionEnabled provides state.animations,
         LocalHapticsEnabled provides state.haptics
     ) {
-        Box(modifier = Modifier.fillMaxSize().background(ScreenBrush)) {
-            when (state.navStyle) {
-                NavStyle.Rail -> {
-                    Row(modifier = Modifier.fillMaxSize()) {
-                        Rail(
-                            current = state.tab,
-                            onSelect = onSelectTab,
-                            killed = state.killed.size,
-                            total = data.bosses.size,
-                            wide = wide
-                        )
+        Box(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (overlayOpen && canBlur) Modifier.blur(16.dp) else Modifier)
+            ) {
+                when (state.navStyle) {
+                    NavStyle.Rail -> {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Rail(
+                                current = state.tab,
+                                onSelect = onSelectTab,
+                                killed = state.killed.size,
+                                total = data.bosses.size,
+                                wide = wide
+                            )
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .statusBarsPadding()
+                                    .navigationBarsPadding()
+                            ) {
+                                AppTopBar(
+                                    tab = state.tab,
+                                    killed = state.killed.size,
+                                    total = data.bosses.size,
+                                    onSettings = vm::openSettings
+                                )
+                                TabContent(
+                                    data = data,
+                                    state = state,
+                                    vm = vm,
+                                    dualPane = dualPane,
+                                    modifier = Modifier.weight(1f).fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                    NavStyle.Pill, NavStyle.Dock -> {
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
+                                .fillMaxSize()
                                 .statusBarsPadding()
-                                .navigationBarsPadding()
                         ) {
                             AppTopBar(
                                 tab = state.tab,
@@ -618,51 +805,30 @@ private fun LoadedApp(
                                 total = data.bosses.size,
                                 onSettings = vm::openSettings
                             )
-                            TabContent(
-                                data = data,
-                                state = state,
-                                vm = vm,
-                                dualPane = dualPane,
-                                modifier = Modifier.weight(1f).fillMaxWidth()
-                            )
-                        }
-                    }
-                }
-                NavStyle.Pill, NavStyle.Dock -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                    ) {
-                        AppTopBar(
-                            tab = state.tab,
-                            killed = state.killed.size,
-                            total = data.bosses.size,
-                            onSettings = vm::openSettings
-                        )
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            val contentModifier = if (state.navStyle == NavStyle.Pill) {
-                                Modifier.fillMaxSize().padding(bottom = 92.dp).navigationBarsPadding()
-                            } else {
-                                Modifier.fillMaxSize()
-                            }
-                            TabContent(
-                                data = data,
-                                state = state,
-                                vm = vm,
-                                dualPane = dualPane,
-                                modifier = contentModifier
-                            )
-                            if (state.navStyle == NavStyle.Pill) {
-                                GlassPill(
-                                    current = state.tab,
-                                    onSelect = onSelectTab,
-                                    modifier = Modifier.align(Alignment.BottomCenter)
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                val contentModifier = if (state.navStyle == NavStyle.Pill) {
+                                    Modifier.fillMaxSize().padding(bottom = 92.dp).navigationBarsPadding()
+                                } else {
+                                    Modifier.fillMaxSize()
+                                }
+                                TabContent(
+                                    data = data,
+                                    state = state,
+                                    vm = vm,
+                                    dualPane = dualPane,
+                                    modifier = contentModifier
                                 )
+                                if (state.navStyle == NavStyle.Pill) {
+                                    GlassPill(
+                                        current = state.tab,
+                                        onSelect = onSelectTab,
+                                        modifier = Modifier.align(Alignment.BottomCenter)
+                                    )
+                                }
                             }
-                        }
-                        if (state.navStyle == NavStyle.Dock) {
-                            DockBar(current = state.tab, onSelect = onSelectTab)
+                            if (state.navStyle == NavStyle.Dock) {
+                                DockBar(current = state.tab, onSelect = onSelectTab)
+                            }
                         }
                     }
                 }
@@ -687,6 +853,31 @@ private fun LoadedApp(
                     shape = RoundedCornerShape(8.dp),
                     containerColor = Umber,
                     contentColor = Bone
+                )
+            }
+
+            AnimatedVisibility(
+                visible = overlayOpen,
+                enter = if (motion) fadeIn(tween(180)) else EnterTransition.None,
+                exit = if (motion) fadeOut(tween(160)) else ExitTransition.None,
+                modifier = Modifier.fillMaxSize().zIndex(9f)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0x99000000))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClickLabel = "Close overlay",
+                            role = Role.Button
+                        ) {
+                            when {
+                                state.showSettings -> vm.closeSettings()
+                                state.overlayItemId != null -> vm.closeItemOverlay()
+                                else -> vm.closeBossOverlay()
+                            }
+                        }
                 )
             }
 

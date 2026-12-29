@@ -10,6 +10,8 @@ import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.CompendiumRepository
 import com.kyuzoo.tarnishedcompendium.data.HuntStore
 import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
+import com.kyuzoo.tarnishedcompendium.data.WallpaperOptions
+import com.kyuzoo.tarnishedcompendium.data.customWallpaperFile
 import com.kyuzoo.tarnishedcompendium.domain.HuntRules
 import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 import kotlinx.coroutines.launch
@@ -63,6 +65,15 @@ data class UiState(
     val animations: Boolean = true,
     val haptics: Boolean = true,
     val hideSlain: Boolean = false,
+    val foesView: String = "cards",
+    val armView: String = "cards",
+    val wallpaper: String = WallpaperOptions.DEFAULT,
+    val customWallpaperRevision: Int = 0,
+    val startTab: AppTab = AppTab.Foes,
+    val keepAwake: Boolean = false,
+    val deathAlerts: Boolean = true,
+    val deathSerial: Int = 0,
+    val deathBossId: String? = null,
     val showSettings: Boolean = false
 )
 
@@ -92,10 +103,24 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                     val navStyle = NavStyle.entries.firstOrNull {
                         it.name.equals(store.loadNavStyle(), ignoreCase = true)
                     } ?: NavStyle.Pill
+                    val startTab = AppTab.entries.firstOrNull {
+                        it.name.equals(store.loadStartTab(), ignoreCase = true)
+                    } ?: AppTab.Foes
+                    val storedWallpaper = store.loadWallpaper()
+                    val wallpaper = when {
+                        storedWallpaper in WallpaperOptions.BACKUP_IDS -> storedWallpaper
+                        storedWallpaper == WallpaperOptions.CUSTOM &&
+                            customWallpaperFile(application).exists() -> WallpaperOptions.CUSTOM
+                        else -> WallpaperOptions.DEFAULT
+                    }
+                    val foesView = store.loadFoesView().takeIf { it in ProgressBackup.FOES_VIEWS } ?: "cards"
+                    val armView = store.loadArmView().takeIf { it in ProgressBackup.ARM_VIEWS } ?: "cards"
+                    val initialLoad = _ui.value.data == null
                     _ui.value = _ui.value.copy(
                         loading = false,
                         error = null,
                         data = data,
+                        tab = if (initialLoad) startTab else _ui.value.tab,
                         killed = killed,
                         deaths = deaths,
                         announcedTitle = storedTitle,
@@ -105,7 +130,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         navStyle = navStyle,
                         animations = store.loadAnimations(),
                         haptics = store.loadHaptics(),
-                        hideSlain = store.loadHideSlain()
+                        hideSlain = store.loadHideSlain(),
+                        foesView = foesView,
+                        armView = armView,
+                        wallpaper = wallpaper,
+                        startTab = startTab,
+                        keepAwake = store.loadKeepAwake(),
+                        deathAlerts = store.loadDeathAlerts()
                     )
                 }
                 .onFailure { e ->
@@ -134,6 +165,11 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setFoesOrder(value: String) = update { it.copy(foesOrder = value, foesPage = 1) }
     fun setFoesPage(page: Int) = update { it.copy(foesPage = page.coerceAtLeast(1)) }
     fun setFoesPageSize(size: Int) = update { it.copy(foesPageSize = size, foesPage = 1) }
+    fun setFoesView(view: String) {
+        if (view !in ProgressBackup.FOES_VIEWS) return
+        store.saveFoesView(view)
+        update { it.copy(foesView = view, foesPage = 1) }
+    }
     fun clearFoeFilters() = update {
         it.copy(
             foesQuery = "",
@@ -172,6 +208,11 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setArmPage(page: Int) = update { it.copy(armPage = page.coerceAtLeast(1)) }
     fun setArmPageSize(size: Int) = update { it.copy(armPageSize = size, armPage = 1) }
     fun clearArmFilters() = update { it.copy(armQuery = "", armCat = "all", armDlc = "all", armPage = 1) }
+    fun setArmView(view: String) {
+        if (view !in ProgressBackup.ARM_VIEWS) return
+        store.saveArmView(view)
+        update { it.copy(armView = view, armPage = 1) }
+    }
 
     // ---- Hunt state mutations ----
     fun toggleKilled(id: String) {
@@ -213,7 +254,11 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         if (next == 0) deaths.remove(id) else deaths[id] = next
         val immutable = deaths.toMap()
         store.saveDeaths(immutable)
-        _ui.value = st.copy(deaths = immutable)
+        _ui.value = if (delta > 0) {
+            st.copy(deaths = immutable, deathSerial = st.deathSerial + 1, deathBossId = id)
+        } else {
+            st.copy(deaths = immutable)
+        }
     }
 
     fun resetProgress() {
@@ -321,6 +366,51 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         update { it.copy(foesPageSize = size, armPageSize = size, foesPage = 1, armPage = 1) }
     }
 
+    fun setWallpaper(id: String) {
+        if (id !in WallpaperOptions.STORED_IDS) return
+        if (id == WallpaperOptions.CUSTOM && !customWallpaperFile(getApplication()).exists()) return
+        store.saveWallpaper(id)
+        update { it.copy(wallpaper = id) }
+    }
+
+    fun refreshCustomWallpaper() {
+        store.saveWallpaper(WallpaperOptions.CUSTOM)
+        update {
+            it.copy(
+                wallpaper = WallpaperOptions.CUSTOM,
+                customWallpaperRevision = it.customWallpaperRevision + 1
+            )
+        }
+    }
+
+    fun removeCustomWallpaper() {
+        runCatching { customWallpaperFile(getApplication()).delete() }
+        val current = _ui.value.wallpaper
+        val next = if (current == WallpaperOptions.CUSTOM) WallpaperOptions.DEFAULT else current
+        if (next != current) store.saveWallpaper(next)
+        update {
+            it.copy(
+                wallpaper = next,
+                customWallpaperRevision = it.customWallpaperRevision + 1
+            )
+        }
+    }
+
+    fun setStartTab(tab: AppTab) {
+        store.saveStartTab(tab.name)
+        update { it.copy(startTab = tab) }
+    }
+
+    fun setKeepAwake(enabled: Boolean) {
+        store.saveKeepAwake(enabled)
+        update { it.copy(keepAwake = enabled) }
+    }
+
+    fun setDeathAlerts(enabled: Boolean) {
+        store.saveDeathAlerts(enabled)
+        update { it.copy(deathAlerts = enabled) }
+    }
+
     // ---- Backup & restore ----
     fun exportBackup(): String {
         val st = _ui.value
@@ -331,7 +421,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             animations = st.animations,
             haptics = st.haptics,
             hideSlain = st.hideSlain,
-            pageSize = st.foesPageSize
+            pageSize = st.foesPageSize,
+            foesView = st.foesView,
+            armView = st.armView,
+            wallpaper = if (st.wallpaper == WallpaperOptions.CUSTOM) WallpaperOptions.DEFAULT else st.wallpaper,
+            startTab = st.startTab.name,
+            keepAwake = st.keepAwake,
+            deathAlerts = st.deathAlerts
         )
     }
 
@@ -356,11 +452,25 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val haptics = settings.haptics ?: st.haptics
         val hideSlain = settings.hideSlain ?: st.hideSlain
         val pageSize = settings.pageSize ?: st.foesPageSize
+        val foesView = settings.foesView ?: st.foesView
+        val armView = settings.armView ?: st.armView
+        val wallpaper = settings.wallpaper ?: st.wallpaper
+        val startTab = settings.startTab?.let { raw ->
+            AppTab.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
+        } ?: st.startTab
+        val keepAwake = settings.keepAwake ?: st.keepAwake
+        val deathAlerts = settings.deathAlerts ?: st.deathAlerts
         if (navStyle != st.navStyle) store.saveNavStyle(navStyle.name)
         if (animations != st.animations) store.saveAnimations(animations)
         if (haptics != st.haptics) store.saveHaptics(haptics)
         if (hideSlain != st.hideSlain) store.saveHideSlain(hideSlain)
         if (pageSize != st.foesPageSize) store.savePageSize(pageSize)
+        if (foesView != st.foesView) store.saveFoesView(foesView)
+        if (armView != st.armView) store.saveArmView(armView)
+        if (wallpaper != st.wallpaper) store.saveWallpaper(wallpaper)
+        if (startTab != st.startTab) store.saveStartTab(startTab.name)
+        if (keepAwake != st.keepAwake) store.saveKeepAwake(keepAwake)
+        if (deathAlerts != st.deathAlerts) store.saveDeathAlerts(deathAlerts)
 
         _ui.value = st.copy(
             killed = killed,
@@ -372,6 +482,12 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             hideSlain = hideSlain,
             foesPageSize = pageSize,
             armPageSize = pageSize,
+            foesView = foesView,
+            armView = armView,
+            wallpaper = wallpaper,
+            startTab = startTab,
+            keepAwake = keepAwake,
+            deathAlerts = deathAlerts,
             foesPage = 1,
             armPage = 1,
             selectedBossId = st.selectedBossId ?: data.bosses.firstOrNull()?.id,

@@ -17,6 +17,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -33,6 +35,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
@@ -42,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -592,6 +596,7 @@ fun SearchField(
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun <T> PaginationBar(
     page: Page<T>,
@@ -599,6 +604,8 @@ fun <T> PaginationBar(
     onPageSize: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showSheet by remember { mutableStateOf(false) }
+    val totalPages = maxOf(page.totalPages, 1)
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -606,104 +613,224 @@ fun <T> PaginationBar(
     ) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = if (page.totalItems == 0) "NO RESULTS" else "${page.fromItem}–${page.toItem} OF ${page.totalItems}",
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, letterSpacing = 1.1.sp),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.1.sp
+                ),
                 color = Ash,
-                modifier = Modifier.weight(1f)
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 6.dp)
             )
-            DropdownChoice(
-                label = "Per page",
-                options = HuntRules.PAGE_SIZE_OPTIONS.map { it to "$it per page" },
-                selected = page.pageSize,
-                onSelect = onPageSize,
-                showLabel = false,
-                fillWidth = false
-            )
-        }
-        if (page.totalPages > 1) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+            IconButton(
+                onClick = { onPage(page.page - 1) },
+                enabled = page.page > 1,
+                modifier = Modifier.size(48.dp)
             ) {
-                IconButton(
-                    onClick = { onPage(page.page - 1) },
-                    enabled = page.page > 1,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chev_left),
-                        contentDescription = "Previous page",
-                        tint = if (page.page > 1) GoldHi else GoldLine
+                Icon(
+                    painterResource(R.drawable.ic_chev_left),
+                    contentDescription = "Previous page",
+                    tint = if (page.page > 1) GoldHi else GoldLine
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(enabled = page.totalPages > 1, role = Role.Button) { showSheet = true }
+                    .semantics {
+                        contentDescription = "Page ${page.page} of $totalPages. Open page and rows picker"
+                    }
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "${page.page} / $totalPages",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = if (page.totalPages > 1) GoldHi else Ash,
+                    maxLines = 1
+                )
+            }
+            IconButton(
+                onClick = { onPage(page.page + 1) },
+                enabled = page.page < page.totalPages,
+                modifier = Modifier.size(48.dp)
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_chev_right),
+                    contentDescription = "Next page",
+                    tint = if (page.page < page.totalPages) GoldHi else GoldLine
+                )
+            }
+        }
+    }
+    if (showSheet) {
+        AlertDialog(
+            onDismissRequest = { showSheet = false },
+            containerColor = Umber,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = Bone,
+            textContentColor = BoneDim,
+            title = { Text("Pages & rows", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Column {
+                    Text(
+                        text = "Page ${page.page} of $totalPages",
+                        style = MaterialTheme.typography.bodyMedium
                     )
-                }
-                Row(
-                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    HuntRules.pagerNumbers(page.page, page.totalPages).forEach { n ->
-                        if (n == null) {
-                            Text(
-                                text = "…",
-                                color = AshDim,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.width(20.dp)
-                            )
+                    Spacer(Modifier.height(10.dp))
+                    SectionLabel("Jump to page", color = Ash)
+                    Spacer(Modifier.height(2.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val pages = if (page.totalPages <= 24) {
+                            (1..page.totalPages).toList()
                         } else {
-                            val isCurrent = n == page.page
-                            Box(
-                                modifier = Modifier
-                                    .padding(horizontal = 1.dp)
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .semantics {
-                                        selected = isCurrent
-                                        contentDescription = "Page $n"
-                                    }
-                                    .clickable(enabled = !isCurrent) { onPage(n) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(32.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .then(
-                                            if (isCurrent) Modifier.background(GoldGrad, RoundedCornerShape(6.dp))
-                                            else Modifier
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = n.toString(),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Normal
-                                        ),
-                                        color = if (isCurrent) GoldInk else BoneDim
-                                    )
+                            HuntRules.pagerNumbers(page.page, page.totalPages).filterNotNull()
+                        }
+                        pages.forEach { n ->
+                            ChoiceChip(
+                                label = n.toString(),
+                                selected = n == page.page,
+                                onClick = {
+                                    onPage(n)
+                                    showSheet = false
                                 }
-                            }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    SectionLabel("Rows per page", color = Ash)
+                    Spacer(Modifier.height(2.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        HuntRules.PAGE_SIZE_OPTIONS.forEach { size ->
+                            ChoiceChip(
+                                label = size.toString(),
+                                selected = size == page.pageSize,
+                                onClick = {
+                                    onPageSize(size)
+                                    showSheet = false
+                                }
+                            )
                         }
                     }
                 }
-                IconButton(
-                    onClick = { onPage(page.page + 1) },
-                    enabled = page.page < page.totalPages,
-                    modifier = Modifier.size(48.dp)
+            },
+            confirmButton = {
+                TextButton(onClick = { showSheet = false }) {
+                    Text("Done", color = GoldHi, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+fun FilterToggleButton(
+    open: Boolean,
+    activeCount: Int,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val motion = LocalMotionEnabled.current
+    val chevron by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = tween(if (motion) 180 else 0),
+        label = "filterChevron"
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .clip(shape)
+            .semantics {
+                role = Role.Button
+                contentDescription = if (open) "Hide filters" else "Show filters"
+            }
+            .clickable(role = Role.Button, onClick = onToggle),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .clip(shape)
+                .background(CardBrush, shape)
+                .border(1.dp, if (open || activeCount > 0) Gold else GoldLine, shape)
+                .padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_filter),
+                contentDescription = null,
+                tint = if (open || activeCount > 0) GoldHi else Gold,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "Filters",
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
+                color = if (open) GoldHi else Bone,
+                modifier = Modifier.weight(1f)
+            )
+            if (activeCount > 0) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Gold, RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_chev_right),
-                        contentDescription = "Next page",
-                        tint = if (page.page < page.totalPages) GoldHi else GoldLine
+                    Text(
+                        text = activeCount.toString(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = GoldInk
                     )
                 }
             }
-        } else {
-            Spacer(Modifier.height(4.dp))
+            Icon(
+                painter = painterResource(R.drawable.ic_chev_down),
+                contentDescription = null,
+                tint = if (open) GoldHi else Gold,
+                modifier = Modifier
+                    .size(13.dp)
+                    .graphicsLayer { rotationZ = chevron }
+            )
+        }
+    }
+}
+
+@Composable
+fun ViewModeChips(
+    options: List<Pair<String, String>>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        options.forEach { (value, label) ->
+            ChoiceChip(
+                label = label,
+                selected = value == selected,
+                onClick = { onSelect(value) },
+                modifier = Modifier.weight(1f)
+            )
         }
     }
 }

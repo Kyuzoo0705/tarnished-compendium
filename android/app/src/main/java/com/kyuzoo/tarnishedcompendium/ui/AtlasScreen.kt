@@ -401,23 +401,33 @@ private fun MapPlate(
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(mapKey) {
-                    // Single-finger drags stay with the page scroll at 1x; pinch and zoomed pans grab the map.
+                    // One gesture loop: pinch/zoomed pan claims the pointer stream from the page
+                    // scroll, while single-finger drags at 1x stay with the page. Double-tap is
+                    // tracked here too so a second tap detector cannot steal the down events.
+                    var lastTapTime = 0L
+                    var lastTapPos = Offset.Zero
                     awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false)
+                        val down = awaitFirstDown(requireUnconsumed = false)
                         var zooming = false
+                        var moved = false
+                        var maxPointers = 1
+                        var pointerTravel = 0f
+                        var lastSinglePos = down.position
                         while (true) {
                             val event = awaitPointerEvent()
                             val pressed = event.changes.count { it.pressed }
                             if (pressed == 0) break
+                            maxPointers = maxOf(maxPointers, pressed)
                             if (pressed >= 2) zooming = true
                             if (zooming || scale > 1.01f) {
+                                animJob?.cancel()
                                 val zoom = event.calculateZoom()
                                 val pan = event.calculatePan()
                                 val centroid = event.calculateCentroid(useCurrent = false)
+                                val oldScale = scale
+                                val newScale = (oldScale * zoom).coerceIn(1f, 6f)
                                 if (zoom != 1f || pan != Offset.Zero) {
-                                    animJob?.cancel()
-                                    val oldScale = scale
-                                    val newScale = (oldScale * zoom).coerceIn(1f, 6f)
+                                    moved = true
                                     val px = (centroid.x - offset.x) / oldScale
                                     val py = (centroid.y - offset.y) / oldScale
                                     val next = Offset(
@@ -426,26 +436,40 @@ private fun MapPlate(
                                     )
                                     scale = newScale
                                     offset = clampOffset(next, newScale)
-                                    event.changes.forEach { it.consume() }
+                                }
+                                // Consume every change while pinching or panning zoomed so the
+                                // surrounding vertical scroll cannot steal the gesture.
+                                event.changes.forEach { it.consume() }
+                            } else if (pressed == 1) {
+                                val change = event.changes.firstOrNull { it.pressed }
+                                if (change != null) {
+                                    pointerTravel += (change.position - lastSinglePos).getDistance()
+                                    lastSinglePos = change.position
+                                    if (pointerTravel > viewConfiguration.touchSlop) moved = true
                                 }
                             }
                         }
-                    }
-                }
-                .pointerInput(mapKey) {
-                    detectTapGestures(
-                        onDoubleTap = { pos ->
-                            if (viewport.width > 0 && viewport.height > 0) {
-                                val center = Offset(
-                                    pos.x.coerceIn(0f, viewport.width.toFloat()),
-                                    pos.y.coerceIn(0f, viewport.height.toFloat())
-                                )
-                                val target = if (scale >= 2.6f) 1f else (scale * 1.7f).coerceAtMost(6f)
-                                zoomAround(center, target)
-                                if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        if (maxPointers == 1 && !zooming && !moved) {
+                            val now = System.currentTimeMillis()
+                            val isDouble = now - lastTapTime in 0..320 &&
+                                (down.position - lastTapPos).getDistance() <= 64f
+                            if (isDouble) {
+                                lastTapTime = 0L
+                                if (viewport.width > 0 && viewport.height > 0) {
+                                    val center = Offset(
+                                        down.position.x.coerceIn(0f, viewport.width.toFloat()),
+                                        down.position.y.coerceIn(0f, viewport.height.toFloat())
+                                    )
+                                    val target = if (scale >= 2.6f) 1f else (scale * 1.7f).coerceAtMost(6f)
+                                    zoomAround(center, target)
+                                    if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
+                            } else {
+                                lastTapTime = now
+                                lastTapPos = down.position
                             }
                         }
-                    )
+                    }
                 }
         )
 
