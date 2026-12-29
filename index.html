@@ -189,6 +189,23 @@
           <div class="map-rows" id="map-rows"><!-- filled by app.js --></div>
         </div>
       </div>
+
+      <div class="hunt-meta" id="hunt-meta">
+        <div class="hunt-title">
+          <span class="stat-label">Current title</span>
+          <strong class="hunt-title-name" id="hunt-title-name">Tarnished</strong>
+          <div class="hunt-title-next">
+            <span id="hunt-title-next-label">Next title: A Tarnished Rising</span>
+            <span id="hunt-title-next-progress">0 / 36 bosses</span>
+          </div>
+          <div class="hunt-title-bar" aria-hidden="true"><i id="hunt-title-bar-fill"></i></div>
+        </div>
+        <div class="hunt-runes">
+          <span class="stat-label">Runes earned</span>
+          <strong class="hunt-runes-value" id="stat-runes">0</strong>
+          <span class="stat-sub"><span id="stat-runes-count">0</span> bounties recorded</span>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -427,6 +444,7 @@
   <span class="slain-banner-rule" aria-hidden="true"></span>
   <p class="slain-banner-kicker" id="slain-banner-kicker">Enemy Felled</p>
   <p class="slain-banner-name" id="slain-banner-name"></p>
+  <p class="slain-banner-reward" id="slain-banner-reward" hidden></p>
   <span class="slain-banner-rule" aria-hidden="true"></span>
 </div>
 

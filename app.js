@@ -12,7 +12,22 @@
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const STORAGE_KEY = 'er-boss-compendium-v1';
   const DEATH_KEY = 'er-boss-compendium-deaths-v1';
+  const TITLE_KEY = 'er-boss-compendium-titles-v1';
   const OTHER_DEATH = 'other';
+  const TITLES = [
+    { pct: 0, name: 'Tarnished' },
+    { pct: 10, name: 'A Tarnished Rising' },
+    { pct: 25, name: 'Blood on the Grace' },
+    { pct: 50, name: 'The Lands Between Tremble' },
+    { pct: 75, name: 'The Elden Throne Awaits' },
+    { pct: 100, name: 'Elden Lord' }
+  ];
+  const titleNeed = (pct, total) => pct === 0 ? 0 : Math.ceil((total * pct) / 100);
+  const titleIndex = (killed, total) => {
+    let idx = 0;
+    TITLES.forEach((t, i) => { if (killed >= titleNeed(t.pct, total)) idx = i; });
+    return idx;
+  };
   const ROMAN = ['0', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
   const TAB_SHORT = {
     1: 'Limgrave', 2: 'Liurnia', 3: 'Caelid', 4: 'Altus & Gelmir', 5: 'Leyndell',
@@ -59,6 +74,20 @@
       catch (e) { this.ok = false; return false; }
     }
   };
+  const titleStorage = {
+    read() {
+      try {
+        const raw = localStorage.getItem(TITLE_KEY);
+        const n = raw === null ? null : Number(raw);
+        return Number.isInteger(n) && n >= 0 && n < TITLES.length ? n : null;
+      } catch (e) { storage.ok = false; return null; }
+    },
+    write(idx) {
+      try { localStorage.setItem(TITLE_KEY, String(idx)); }
+      catch (e) { storage.ok = false; }
+    }
+  };
+  let announcedTitle = titleStorage.read();
   const deathStorage = {
     read() {
       try {
@@ -140,6 +169,7 @@
   const slainBanner = $('#slain-banner');
   const slainBannerKicker = $('#slain-banner-kicker');
   const slainBannerName = $('#slain-banner-name');
+  const slainBannerReward = $('#slain-banner-reward');
 
   mapCard.id = 'map-panel';
   mapCard.setAttribute('role', 'tabpanel');
@@ -222,10 +252,15 @@
     const left = total - killed;
     const pct = total ? Math.floor((killed / total) * 100 + 1e-9) : 0;
     let mainK = 0, miniK = 0, dlcK = 0, mainLeft = 0, miniLeft = 0;
+    let runes = 0, runeCount = 0;
     bosses.forEach((b) => {
       const k = state.killed.has(b.id);
       if (b.rank === 'main') { if (k) mainK++; else mainLeft++; } else if (k) miniK++;
-      if (k) { if (b.rank !== 'main') miniLeft++; if (b.master === 'M10') dlcK++; }
+      if (k) {
+        if (b.rank !== 'main') miniLeft++;
+        if (b.master === 'M10') dlcK++;
+        if (b.runes) { runes += b.runes; runeCount++; }
+      }
     });
 
     setNum($('#stat-total'), total, false);
@@ -249,7 +284,41 @@
     ringFill.classList.toggle('is-zero', killed === 0);
     ringFill.classList.toggle('is-full', killed === total && total > 0);
 
+    const idx = titleIndex(killed, total);
+    const cur = TITLES[idx], next = TITLES[idx + 1];
+    $('#hunt-title-name').textContent = cur.name;
+    const nextLabel = $('#hunt-title-next-label');
+    const nextProgress = $('#hunt-title-next-progress');
+    const barFill = $('#hunt-title-bar-fill');
+    if (next) {
+      const curNeed = titleNeed(cur.pct, total), nextNeed = titleNeed(next.pct, total);
+      nextLabel.textContent = 'Next title: ' + next.name;
+      nextProgress.textContent = `${killed} / ${nextNeed} bosses`;
+      barFill.style.width = Math.max(0, Math.min(100, ((killed - curNeed) / (nextNeed - curNeed)) * 100)) + '%';
+    } else {
+      nextLabel.textContent = 'All titles earned';
+      nextProgress.textContent = `${killed} / ${total} bosses`;
+      barFill.style.width = '100%';
+    }
+
+    setNum($('#stat-runes'), runes, animate);
+    $('#stat-runes-count').textContent = runeCount;
+
     if (animate) { bump('#stat-killed'); bump('#stat-left'); }
+  }
+
+  function maybeAnnounceTitle() {
+    const idx = titleIndex(state.killed.size, bosses.length);
+    if (announcedTitle === null) {
+      announcedTitle = idx;
+      titleStorage.write(idx);
+      return;
+    }
+    if (idx > announcedTitle) {
+      announcedTitle = idx;
+      titleStorage.write(idx);
+      toast(`Title unlocked — ${TITLES[idx].name}`, null, 'i-skull');
+    }
   }
 
   /* ================================================================ LIST */
@@ -502,6 +571,15 @@
     if (slainBanner && !reduceMotion.matches) {
       slainBannerKicker.textContent = b.rank === 'main' ? 'Great Enemy Felled' : 'Enemy Felled';
       slainBannerName.textContent = b.name;
+      if (slainBannerReward) {
+        if (b.runes) {
+          slainBannerReward.textContent = `+${fmt(b.runes)} runes`;
+          slainBannerReward.hidden = false;
+        } else {
+          slainBannerReward.textContent = '';
+          slainBannerReward.hidden = true;
+        }
+      }
       slainBanner.hidden = false;
       void slainBanner.offsetWidth;
       slainBanner.classList.add('is-showing');
@@ -541,6 +619,7 @@
     updateTabsProgress();
     updateMapRows();
     updateAtlasCount();
+    maybeAnnounceTitle();
     playSlainFx(now ? b : null);
   }
 
@@ -556,6 +635,7 @@
     updateTabsProgress();
     updateMapRows();
     updateAtlasCount();
+    maybeAnnounceTitle();
   }
 
   function resetFilters() {
@@ -1869,6 +1949,10 @@
 
   switchTab(1);
   renderStats(false);
+  if (announcedTitle === null) {
+    announcedTitle = titleIndex(state.killed.size, bosses.length);
+    titleStorage.write(announcedTitle);
+  }
   updateDropdowns();
   if (deathOther) deathOther.innerHTML = otherDeathHtml();
   renderDeaths(false);
