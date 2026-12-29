@@ -1693,6 +1693,17 @@
     return String(v);
   }
 
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  }
+
   const exportBtn = $('#export-btn');
   exportBtn.addEventListener('click', async () => {
     if (exportBtn.disabled) return;
@@ -1709,15 +1720,7 @@
         now: new Date()
       });
       const buf = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buf], { type: XLSX_MIME });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'elden-ring-boss-ledger.xlsx';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      downloadBlob(new Blob([buf], { type: XLSX_MIME }), 'elden-ring-boss-ledger.xlsx');
       const k = state.killed.size, d = deathTotal();
       toast(`Exported ${k} slain boss${k === 1 ? '' : 'es'} and ${d} death${d === 1 ? '' : 's'} to elden-ring-boss-ledger.xlsx`);
     } catch (err) {
@@ -1727,6 +1730,29 @@
       exportBtn.disabled = false;
       exportBtn.removeAttribute('aria-busy');
     }
+  });
+
+  const exportJsonBtn = $('#export-json-btn');
+  exportJsonBtn.addEventListener('click', () => {
+    if (exportJsonBtn.disabled) return;
+    const deaths = {};
+    Object.keys(state.deaths).sort().forEach((id) => {
+      const n = Math.floor(Number(state.deaths[id]));
+      if (n > 0) deaths[id] = n;
+    });
+    const payload = {
+      app: 'tarnished-compendium',
+      version: 2,
+      exportedAt: new Date().toISOString(),
+      killed: [...state.killed].sort(),
+      deaths
+    };
+    downloadBlob(
+      new Blob([JSON.stringify(payload, null, 2) + '\n'], { type: 'application/json' }),
+      'tarnished-compendium-backup.json'
+    );
+    const k = state.killed.size, d = deathTotal();
+    toast(`Exported ${k} slain boss${k === 1 ? '' : 'es'} and ${d} death${d === 1 ? '' : 's'} to tarnished-compendium-backup.json`);
   });
 
   async function importXlsx(f) {
