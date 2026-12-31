@@ -19,6 +19,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,6 +33,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,11 +50,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -67,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -81,10 +88,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.tarnished.compendium.CompendiumViewModel
 import com.tarnished.compendium.R
 import com.tarnished.compendium.UiState
@@ -1021,11 +1032,18 @@ private fun LoadoutShelf(
     Column(Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_armory),
+                contentDescription = null,
+                tint = Gold,
+                modifier = Modifier.size(10.dp)
+            )
             SectionLabel("Loadouts", Modifier.weight(1f))
             Text(
-                text = if (loadouts.isEmpty()) "Build your first loadout"
+                text = if (loadouts.isEmpty()) "No loadouts yet"
                 else "${loadouts.size} saved · tap to open",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontSize = 9.sp,
@@ -1036,13 +1054,16 @@ private fun LoadoutShelf(
                 maxLines = 1
             )
         }
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            loadouts.forEach { loadout ->
+        if (loadouts.isEmpty()) {
+            LoadoutEmptyShelf(compact = compact, onNew = onNew)
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                loadouts.forEach { loadout ->
                 val selected = loadout.id == activeLoadoutId
                 val previewItems = loadout.itemIds.take(4).mapNotNull { gearById[it] }
                 Column(
@@ -1148,8 +1169,8 @@ private fun LoadoutShelf(
                     .height(cardHeight)
                     .panel(
                         shape = cardShape,
-                        background = Brush.verticalGradient(listOf(PanelTop, Panel)),
-                        borderColor = GoldLine.copy(alpha = 0.75f)
+                        background = Brush.linearGradient(listOf(PanelTop, Umber, Panel)),
+                        borderColor = Gold.copy(alpha = 0.40f)
                     )
                     .clickable(onClickLabel = "Create new loadout", onClick = onNew)
                     .padding(10.dp),
@@ -1158,30 +1179,169 @@ private fun LoadoutShelf(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(34.dp)
                         .clip(CircleShape)
-                        .background(GoldSoft, CircleShape)
-                        .border(1.dp, GoldLine, CircleShape),
+                        .background(
+                            Brush.radialGradient(listOf(Gold.copy(alpha = 0.24f), GoldSoft, Panel)),
+                            CircleShape
+                        )
+                        .border(1.dp, Gold.copy(alpha = 0.55f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_plus),
                         contentDescription = null,
                         tint = GoldHi,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(15.dp)
                     )
                 }
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(7.dp))
                 Text(
                     text = "New loadout",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     ),
-                    color = BoneDim,
+                    color = GoldHi,
                     maxLines = 1
                 )
             }
+        }
+        }
+    }
+}
+
+@Composable
+private fun LoadoutEmptyShelf(
+    compact: Boolean,
+    onNew: () -> Unit
+) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(
+                shape = shape,
+                background = Brush.linearGradient(listOf(Umber2, PanelTop, Panel)),
+                borderColor = Gold.copy(alpha = 0.42f)
+            )
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                val hair = 1.dp.toPx()
+                val center = Offset(w * 0.90f, h * 0.10f)
+                drawCircle(
+                    color = Gold.copy(alpha = 0.12f),
+                    radius = h * 1.0f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = Gold.copy(alpha = 0.08f),
+                    radius = h * 0.68f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = GoldHi.copy(alpha = 0.10f),
+                    radius = h * 0.36f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, GoldHi.copy(alpha = 0.70f), Color.Transparent)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, 0f),
+                    strokeWidth = hair
+                )
+            }
+            .clickable(
+                role = Role.Button,
+                onClickLabel = "Create new loadout",
+                onClick = onNew
+            )
+            .padding(
+                horizontal = if (compact) 10.dp else 12.dp,
+                vertical = if (compact) 10.dp else 12.dp
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp)
+    ) {
+        val medallion = if (compact) 50.dp else 56.dp
+        Box(
+            modifier = Modifier
+                .size(medallion)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(listOf(Gold.copy(alpha = 0.30f), Umber, Panel)),
+                    CircleShape
+                )
+                .border(1.dp, Gold.copy(alpha = 0.50f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_armory),
+                contentDescription = null,
+                tint = GoldHi,
+                modifier = Modifier.size(if (compact) 22.dp else 26.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .size(19.dp)
+                    .clip(CircleShape)
+                    .background(GoldGrad, CircleShape)
+                    .border(1.dp, GoldHi.copy(alpha = 0.55f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_plus),
+                    contentDescription = null,
+                    tint = GoldInk,
+                    modifier = Modifier.size(10.dp)
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Forge a loadout",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = if (compact) 14.sp else 15.sp,
+                    lineHeight = if (compact) 18.sp else 19.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = GoldHi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Assemble weapons, armor and talismans into one build.",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = if (compact) 10.5.sp else 11.5.sp,
+                    lineHeight = if (compact) 14.sp else 15.5.sp
+                ),
+                color = BoneDim,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(if (compact) 38.dp else 42.dp)
+                .clip(CircleShape)
+                .background(GoldGrad, CircleShape)
+                .border(1.dp, GoldHi.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_plus),
+                contentDescription = null,
+                tint = GoldInk,
+                modifier = Modifier.size(if (compact) 16.dp else 17.dp)
+            )
         }
     }
 }
@@ -1527,16 +1687,14 @@ private fun LoadoutItemCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (item.kind == "armors" && item.armorSet.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = item.armorSet,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                    color = GoldHi,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = if (item.kind == "armors" && item.armorSet.isNotBlank()) item.armorSet else " ",
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                color = GoldHi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         IconButton(
             onClick = onRemove,
@@ -1558,45 +1716,363 @@ private fun NewLoadoutDialog(
     onCreate: (String) -> Unit
 ) {
     var name by remember { mutableStateOf("") }
-    AlertDialog(
+    val trimmed = name.trim()
+    val canCreate = trimmed.isNotBlank()
+    Dialog(
         onDismissRequest = onDismiss,
-        containerColor = Umber,
-        shape = RoundedCornerShape(12.dp),
-        titleContentColor = Bone,
-        textContentColor = BoneDim,
-        title = { Text("New loadout", style = MaterialTheme.typography.titleLarge) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Name this loadout, then add weapons, shields, armor pieces and talismans.",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
-                    color = BoneDim
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0x99000000))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onDismiss
                 )
-                SearchField(
-                    value = name,
-                    onValueChange = { name = it.take(60) },
-                    placeholder = "Loadout name"
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = { onCreate(name) },
-                enabled = name.isNotBlank()
+                .imePadding()
+                .padding(horizontal = 22.dp, vertical = 20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val modalShape = RoundedCornerShape(20.dp)
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 430.dp)
+                    .fillMaxWidth()
+                    .shadow(26.dp, modalShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                    .panel(
+                        shape = modalShape,
+                        background = Brush.verticalGradient(listOf(PanelTop, Umber, Panel)),
+                        borderColor = Gold.copy(alpha = 0.48f)
+                    )
+                    .drawBehind {
+                        val w = size.width
+                        val h = size.height
+                        val hair = 1.dp.toPx()
+                        val center = Offset(w * 0.94f, h * 0.04f)
+                        drawCircle(
+                            color = Gold.copy(alpha = 0.11f),
+                            radius = h * 0.62f,
+                            center = center,
+                            style = Stroke(hair)
+                        )
+                        drawCircle(
+                            color = Gold.copy(alpha = 0.08f),
+                            radius = h * 0.40f,
+                            center = center,
+                            style = Stroke(hair)
+                        )
+                        drawCircle(
+                            color = GoldHi.copy(alpha = 0.10f),
+                            radius = h * 0.20f,
+                            center = center,
+                            style = Stroke(hair)
+                        )
+                        drawLine(
+                            color = Gold.copy(alpha = 0.08f),
+                            start = Offset(0f, h),
+                            end = Offset(w * 0.58f, 0f),
+                            strokeWidth = hair
+                        )
+                    }
+                    .pointerInput(Unit) { detectTapGestures { } }
             ) {
-                Text(
-                    text = "Create",
-                    color = if (name.isNotBlank()) GoldHi else AshDim,
-                    fontWeight = FontWeight.SemiBold
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, GoldHi, Gold, Color.Transparent)
+                            )
+                        )
                 )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel", color = Ash)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 18.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(Gold.copy(alpha = 0.28f), GoldSoft, Panel)
+                                    ),
+                                    CircleShape
+                                )
+                                .border(1.dp, Gold.copy(alpha = 0.50f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_armory),
+                                contentDescription = null,
+                                tint = GoldHi,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionLabel("New loadout")
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Name your build",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 21.sp,
+                                    lineHeight = 25.sp
+                                ),
+                                color = Bone,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = onDismiss,
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_x),
+                                contentDescription = "Close new loadout",
+                                tint = BoneDim,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(Color.Transparent, LineSoft)
+                                    )
+                                )
+                        )
+                        Box(
+                            Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(Gold)
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(LineSoft, Color.Transparent)
+                                    )
+                                )
+                        )
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it.take(60) },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp,
+                            color = Bone
+                        ),
+                        placeholder = {
+                            Text(
+                                text = "e.g. Moonveil Duelist",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                color = AshDim
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_armory),
+                                contentDescription = null,
+                                tint = Gold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            if (name.isNotEmpty()) {
+                                IconButton(
+                                    onClick = { name = "" },
+                                    modifier = Modifier.size(40.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_x),
+                                        contentDescription = "Clear loadout name",
+                                        tint = BoneDim,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = { if (canCreate) onCreate(trimmed) }
+                        ),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Bone,
+                            unfocusedTextColor = Bone,
+                            cursorColor = GoldHi,
+                            focusedBorderColor = Gold,
+                            unfocusedBorderColor = LineSoft,
+                            focusedContainerColor = Panel,
+                            unfocusedContainerColor = Panel,
+                            focusedLeadingIconColor = Gold,
+                            unfocusedLeadingIconColor = Ash,
+                            focusedTrailingIconColor = BoneDim,
+                            unfocusedTrailingIconColor = BoneDim,
+                            focusedPlaceholderColor = AshDim,
+                            unfocusedPlaceholderColor = AshDim
+                        )
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        LoadoutSlotHint(
+                            iconRes = R.drawable.ic_sword,
+                            label = "Weapons",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LoadoutSlotHint(
+                            iconRes = R.drawable.ic_shield,
+                            label = "Shields",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LoadoutSlotHint(
+                            iconRes = R.drawable.ic_helm,
+                            label = "Armor",
+                            modifier = Modifier.weight(1f)
+                        )
+                        LoadoutSlotHint(
+                            iconRes = R.drawable.ic_talisman,
+                            label = "Talismans",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val cancelShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .weight(0.8f)
+                                .clip(cancelShape)
+                                .background(Brush.verticalGradient(listOf(PanelTop, Panel)), cancelShape)
+                                .border(1.dp, LineSoft, cancelShape)
+                                .clickable(role = Role.Button, onClick = onDismiss),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Cancel",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = BoneDim
+                            )
+                        }
+                        val createShape = RoundedCornerShape(12.dp)
+                        Box(
+                            modifier = Modifier
+                                .height(48.dp)
+                                .weight(1.2f)
+                                .clip(createShape)
+                                .background(
+                                    if (canCreate) GoldGrad
+                                    else Brush.verticalGradient(listOf(Umber2, Umber)),
+                                    createShape
+                                )
+                                .border(
+                                    1.dp,
+                                    if (canCreate) GoldHi.copy(alpha = 0.35f)
+                                    else GoldLine.copy(alpha = 0.6f),
+                                    createShape
+                                )
+                                .clickable(
+                                    enabled = canCreate,
+                                    role = Role.Button,
+                                    onClick = { onCreate(trimmed) }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_plus),
+                                    contentDescription = null,
+                                    tint = if (canCreate) GoldInk else AshDim,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Text(
+                                    text = "Create loadout",
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = if (canCreate) GoldInk else AshDim
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
-    )
+    }
+}
+
+@Composable
+private fun LoadoutSlotHint(
+    iconRes: Int,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(9.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Gold.copy(alpha = 0.05f), shape)
+            .border(1.dp, LineSoft, shape)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = Gold,
+            modifier = Modifier.size(15.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 8.5.sp,
+                letterSpacing = 0.2.sp,
+                fontWeight = FontWeight.Normal
+            ),
+            color = BoneDim,
+            maxLines = 1
+        )
+    }
 }
 
 @Composable
@@ -1950,6 +2426,7 @@ private fun ArmorSetTile(
                     ),
                     color = if (expanded) GoldHi else Bone,
                     maxLines = 2,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
@@ -1969,6 +2446,7 @@ private fun ArmorSetTile(
                 ),
                 color = Ash,
                 maxLines = 2,
+                minLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -2188,35 +2666,34 @@ private fun GearCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = gearSummary(item),
+                    text = gearSummary(item).ifBlank { " " },
                     style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
                     color = GoldHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (item.passive.isNotBlank()) {
-                    Spacer(Modifier.height(3.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_weak),
-                            contentDescription = null,
-                            tint = Gold,
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Text(
-                            text = "Passive · ${item.passive}",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = 11.sp,
-                                lineHeight = 15.sp
-                            ),
-                            color = Parch,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Spacer(Modifier.height(3.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_weak),
+                        contentDescription = null,
+                        tint = if (item.passive.isNotBlank()) Gold else Color.Transparent,
+                        modifier = Modifier.size(11.dp)
+                    )
+                    Text(
+                        text = if (item.passive.isNotBlank()) "Passive · ${item.passive}" else " ",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp
+                        ),
+                        color = Parch,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -2293,29 +2770,28 @@ private fun GearListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            if (item.passive.isNotBlank()) {
-                Spacer(Modifier.height(2.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_weak),
-                        contentDescription = null,
-                        tint = Gold,
-                        modifier = Modifier.size(10.dp)
-                    )
-                    Text(
-                        text = "Passive · ${item.passive}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 10.5.sp,
-                            lineHeight = 14.sp
-                        ),
-                        color = Parch,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+            Spacer(Modifier.height(2.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_weak),
+                    contentDescription = null,
+                    tint = if (item.passive.isNotBlank()) Gold else Color.Transparent,
+                    modifier = Modifier.size(10.dp)
+                )
+                Text(
+                    text = if (item.passive.isNotBlank()) "Passive · ${item.passive}" else " ",
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 10.5.sp,
+                        lineHeight = 14.sp
+                    ),
+                    color = Parch,
+                    maxLines = 1,
+                    minLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
         if (onToggleLoadout != null) {
@@ -2400,13 +2876,21 @@ private fun GearGridTile(
                 selected = selected
             )
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                    color = Bone,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                        color = Bone,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (item.dlc) TagBadge("DLC")
+                }
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = if (item.kind == "armors" && item.armorSet.isNotBlank()) {
@@ -2426,44 +2910,41 @@ private fun GearGridTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Column(horizontalAlignment = Alignment.End) {
-                if (onToggleLoadout != null) {
-                    LoadoutToggleButton(inLoadout = inLoadout, onToggle = onToggleLoadout)
-                }
-                if (item.dlc) TagBadge("DLC")
+            if (onToggleLoadout != null) {
+                LoadoutToggleButton(inLoadout = inLoadout, onToggle = onToggleLoadout)
             }
         }
         Spacer(Modifier.height(7.dp))
         Text(
-            text = gearSummary(item),
+            text = gearSummary(item).ifBlank { " " },
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
             color = GoldHi,
             maxLines = 2,
+            minLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-        if (item.passive.isNotBlank()) {
-            Spacer(Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_weak),
-                    contentDescription = null,
-                    tint = Gold,
-                    modifier = Modifier.padding(top = 1.dp).size(10.dp)
-                )
-                Text(
-                    text = item.passive,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 10.sp,
-                        lineHeight = 14.sp
-                    ),
-                    color = Parch,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        Spacer(Modifier.height(4.dp))
+        Row(
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_weak),
+                contentDescription = null,
+                tint = if (item.passive.isNotBlank()) Gold else Color.Transparent,
+                modifier = Modifier.padding(top = 1.dp).size(10.dp)
+            )
+            Text(
+                text = item.passive.ifBlank { " " },
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                ),
+                color = Parch,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

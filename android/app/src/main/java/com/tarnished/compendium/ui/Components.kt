@@ -280,7 +280,7 @@ fun GlowRingGauge(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(9000, easing = LinearEasing),
+                animation = tween(4600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "glowRingOrbitValue"
@@ -314,7 +314,8 @@ fun GlowRingGauge(
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = resolvedStroke.toPx()
-            val inset = stroke + 1.dp.toPx()
+            // Leave enough room for the orbiting shine's outer glow.
+            val inset = stroke * 1.55f + 1.dp.toPx()
             val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -364,7 +365,7 @@ fun GlowRingGauge(
             }
             // The ring stays complete when empty; progress simply brightens it.
             val baseBrush = Brush.sweepGradient(
-                colors = listOf(GoldLo, Gold, GoldHi, Gold, GoldLo),
+                colors = listOf(Gold, GoldHi, Gold, GoldHi, Gold),
                 center = center
             )
             drawArc(
@@ -374,12 +375,12 @@ fun GlowRingGauge(
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                alpha = 0.42f,
+                alpha = 0.58f,
                 style = Stroke(stroke, cap = StrokeCap.Round)
             )
             if (shown > 0f) {
                 val progressBrush = Brush.sweepGradient(
-                    colors = listOf(Gold, GoldHi, Gold, GoldHi, Gold),
+                    colors = listOf(Gold, Color(0xFFFFF3D4), GoldHi, Gold, GoldHi),
                     center = center
                 )
                 drawArc(
@@ -391,42 +392,61 @@ fun GlowRingGauge(
                     size = arcSize,
                     style = Stroke(stroke, cap = StrokeCap.Round)
                 )
-                val tipAngle = Math.toRadians((-90f + 360f * shown).toDouble())
-                val tip = Offset(
-                    center.x + cos(tipAngle).toFloat() * ringRadius,
-                    center.y + sin(tipAngle).toFloat() * ringRadius
-                )
-                drawCircle(GoldHi.copy(alpha = 0.14f + 0.10f * pulse), radius = stroke * 1.9f, center = tip)
-                drawCircle(GoldHi.copy(alpha = 0.88f), radius = stroke * 0.40f, center = tip)
             }
-            // A narrow white-gold specular sweep travels around the full ring.
-            val shineBrush = Brush.sweepGradient(
-                0f to Color.Transparent,
-                0.10f to Color.Transparent,
-                0.18f to GoldHi.copy(alpha = 0.18f),
-                0.23f to Color(0xFFFFF8E7).copy(alpha = 0.92f),
-                0.28f to GoldHi.copy(alpha = 0.48f),
-                0.35f to Color.Transparent,
-                0.55f to Color.Transparent,
-                0.62f to GoldHi.copy(alpha = 0.16f),
-                0.66f to Color(0xFFFFF8E7).copy(alpha = 0.42f),
-                0.71f to Color.Transparent,
-                1f to Color.Transparent,
+            // A bright white-gold comet circles the complete ring like a moving indicator,
+            // with a wide soft halo so it reads clearly even at 0%.
+            val clearGold = GoldHi.copy(alpha = 0f)
+            val shineCore = Brush.sweepGradient(
+                0f to clearGold,
+                0.02f to clearGold,
+                0.065f to GoldHi.copy(alpha = 0.35f),
+                0.11f to GoldHi.copy(alpha = 0.86f),
+                0.135f to Color(0xFFFFFAEC),
+                0.165f to GoldHi.copy(alpha = 0.78f),
+                0.22f to Gold.copy(alpha = 0.18f),
+                0.26f to clearGold,
+                0.60f to clearGold,
+                0.66f to GoldHi.copy(alpha = 0.16f),
+                0.70f to GoldHi.copy(alpha = 0.46f),
+                0.73f to clearGold,
+                1f to clearGold,
+                center = center
+            )
+            val shineGlow = Brush.sweepGradient(
+                0f to clearGold,
+                0.02f to clearGold,
+                0.09f to GoldHi.copy(alpha = 0.30f),
+                0.14f to GoldHi.copy(alpha = 0.62f),
+                0.18f to GoldHi.copy(alpha = 0.24f),
+                0.26f to clearGold,
+                0.62f to clearGold,
+                0.69f to GoldHi.copy(alpha = 0.18f),
+                0.74f to clearGold,
+                1f to clearGold,
                 center = center
             )
             rotate(degrees = rotation, pivot = center) {
                 drawArc(
-                    brush = shineBrush,
+                    brush = shineGlow,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    alpha = 0.30f,
-                    style = Stroke(stroke * 2.1f, cap = StrokeCap.Round)
+                    style = Stroke(stroke * 3.0f, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    brush = shineBrush,
+                    brush = shineCore,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    alpha = 0.85f,
+                    style = Stroke(stroke * 1.55f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = shineCore,
                     startAngle = 0f,
                     sweepAngle = 360f,
                     useCenter = false,

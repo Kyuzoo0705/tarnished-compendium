@@ -722,6 +722,7 @@ private fun BossGalleryTile(
                     style = MaterialTheme.typography.titleSmall.copy(fontSize = 12.5.sp, lineHeight = 16.sp),
                     color = if (killed) BoneDim else Bone,
                     maxLines = 2,
+                    minLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
