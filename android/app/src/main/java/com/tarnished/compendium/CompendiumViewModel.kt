@@ -328,6 +328,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setArmLoadoutFilter(value: String) = update {
         it.copy(armLoadoutId = value, armPage = 1)
     }
+    fun setActiveLoadout(id: String) = update { it.copy(armLoadoutId = id) }
     fun setArmPage(page: Int) = update { it.copy(armPage = page.coerceAtLeast(1)) }
     fun setArmPageSize(size: Int) = update { it.copy(armPageSize = size, armPage = 1) }
     fun clearArmFilters() = update {
@@ -341,7 +342,6 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             armStatus = "all",
             armWeight = "all",
             armFavouritesOnly = false,
-            armLoadoutId = "all",
             armPage = 1
         )
     }
@@ -359,15 +359,16 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         update { it.copy(favourites = favourites) }
     }
 
-    fun createLoadout(name: String, addItemId: String? = null) {
+    fun createLoadout(name: String, addItemId: String? = null): String? {
         val clean = name.trim().take(60)
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) return null
         val st = _ui.value
         val id = "loadout_${System.currentTimeMillis()}_${st.loadouts.size + 1}"
         val items = addItemId?.takeIf { st.data?.gearById?.containsKey(it) == true }?.let { listOf(it) } ?: emptyList()
         val loadouts = (st.loadouts + ArmoryLoadout(id = id, name = clean, itemIds = items)).takeLast(40)
         store.saveLoadouts(loadouts)
-        update { it.copy(loadouts = loadouts) }
+        update { it.copy(loadouts = loadouts, armLoadoutId = id) }
+        return id
     }
 
     fun deleteLoadout(id: String) {

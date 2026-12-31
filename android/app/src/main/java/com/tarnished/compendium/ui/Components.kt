@@ -75,6 +75,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -309,98 +310,80 @@ fun GlowRingGauge(
         else -> 2.5.dp
     }
     val large = size >= 64.dp
+    val decorated = size >= 76.dp
     Box(modifier.size(size), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = resolvedStroke.toPx()
-            val inset = stroke / 2f + 1.dp.toPx()
+            val inset = stroke + 1.dp.toPx()
             val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
             val topLeft = Offset(inset, inset)
             val center = Offset(this.size.width / 2f, this.size.height / 2f)
-            val radius = this.size.minDimension / 2f
-            // Layered translucent rings fake a soft halo without a blur pass.
+            val ringRadius = arcSize.width / 2f
+            val outerRadius = this.size.minDimension / 2f
+            // Soft halo behind the complete ring.
             drawCircle(
-                color = GoldHi.copy(alpha = 0.05f + 0.07f * pulse),
-                radius = radius * (0.86f + 0.04f * pulse),
+                color = GoldHi.copy(alpha = 0.035f + 0.05f * pulse),
+                radius = outerRadius,
                 center = center
             )
-            drawCircle(
-                color = GoldHi.copy(alpha = 0.035f + 0.045f * pulse),
-                radius = radius * 0.98f,
-                center = center
+            drawArc(
+                color = GoldHi.copy(alpha = 0.04f + 0.05f * pulse),
+                startAngle = 0f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(stroke * 2.2f, cap = StrokeCap.Round)
             )
             drawCircle(
                 color = Gold.copy(alpha = 0.10f),
-                radius = radius * 0.86f,
+                radius = ringRadius,
                 center = center
             )
-            drawCircle(
-                color = GoldLine.copy(alpha = 0.8f),
-                radius = radius * 0.72f,
-                center = center,
-                style = Stroke(1.dp.toPx())
-            )
-            if (large) {
+            if (decorated) {
+                drawCircle(
+                    color = GoldLine.copy(alpha = 0.75f),
+                    radius = (ringRadius - stroke * 2.9f).coerceAtLeast(1f),
+                    center = center,
+                    style = Stroke(1.dp.toPx())
+                )
                 repeat(12) { i ->
                     val angle = Math.toRadians((i * 30f - 90f).toDouble())
                     val dirX = cos(angle).toFloat()
                     val dirY = sin(angle).toFloat()
-                    val inner = radius * 0.82f
-                    val outer = radius * 0.89f
+                    val inner = ringRadius - stroke * 2.1f
+                    val outer = ringRadius - stroke * 1.35f
                     drawLine(
                         color = if (i == 0 && shown > 0f) GoldHi else GoldLine.copy(alpha = 0.85f),
                         start = Offset(center.x + dirX * inner, center.y + dirY * inner),
                         end = Offset(center.x + dirX * outer, center.y + dirY * outer),
-                        strokeWidth = 1.2.dp.toPx(),
+                        strokeWidth = 1.1.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }
             }
+            // The ring stays complete when empty; progress simply brightens it.
+            val baseBrush = Brush.sweepGradient(
+                colors = listOf(GoldLo, Gold, GoldHi, Gold, GoldLo),
+                center = center
+            )
             drawArc(
-                color = GoldLine.copy(alpha = 0.55f),
+                brush = baseBrush,
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
+                alpha = 0.42f,
                 style = Stroke(stroke, cap = StrokeCap.Round)
             )
-            if (motion) {
-                val halo = GoldHi.copy(alpha = 0.07f + 0.12f * pulse)
-                drawArc(
-                    color = halo,
-                    startAngle = -90f + rotation,
-                    sweepAngle = 84f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke * 2.4f, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = GoldHi.copy(alpha = 0.22f + 0.36f * pulse),
-                    startAngle = -90f + rotation,
-                    sweepAngle = 68f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
-                )
-            }
             if (shown > 0f) {
-                val brush = Brush.sweepGradient(
-                    colors = listOf(Gold, GoldHi, Gold, GoldHi),
+                val progressBrush = Brush.sweepGradient(
+                    colors = listOf(Gold, GoldHi, Gold, GoldHi, Gold),
                     center = center
                 )
                 drawArc(
-                    color = GoldHi.copy(alpha = 0.08f),
-                    startAngle = -90f,
-                    sweepAngle = 360f * shown,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke * 1.8f, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    brush = brush,
+                    brush = progressBrush,
                     startAngle = -90f,
                     sweepAngle = 360f * shown,
                     useCenter = false,
@@ -409,30 +392,77 @@ fun GlowRingGauge(
                     style = Stroke(stroke, cap = StrokeCap.Round)
                 )
                 val tipAngle = Math.toRadians((-90f + 360f * shown).toDouble())
-                val tipRadius = arcSize.width / 2f
                 val tip = Offset(
-                    center.x + cos(tipAngle).toFloat() * tipRadius,
-                    center.y + sin(tipAngle).toFloat() * tipRadius
+                    center.x + cos(tipAngle).toFloat() * ringRadius,
+                    center.y + sin(tipAngle).toFloat() * ringRadius
                 )
-                drawCircle(GoldHi.copy(alpha = 0.16f + 0.14f * pulse), radius = stroke * 2.1f, center = tip)
-                drawCircle(GoldHi.copy(alpha = 0.9f), radius = stroke * 0.95f, center = tip)
-                drawCircle(GoldHi, radius = stroke * 0.55f, center = tip)
+                drawCircle(GoldHi.copy(alpha = 0.14f + 0.10f * pulse), radius = stroke * 1.9f, center = tip)
+                drawCircle(GoldHi.copy(alpha = 0.88f), radius = stroke * 0.40f, center = tip)
+            }
+            // A narrow white-gold specular sweep travels around the full ring.
+            val shineBrush = Brush.sweepGradient(
+                0f to Color.Transparent,
+                0.10f to Color.Transparent,
+                0.18f to GoldHi.copy(alpha = 0.18f),
+                0.23f to Color(0xFFFFF8E7).copy(alpha = 0.92f),
+                0.28f to GoldHi.copy(alpha = 0.48f),
+                0.35f to Color.Transparent,
+                0.55f to Color.Transparent,
+                0.62f to GoldHi.copy(alpha = 0.16f),
+                0.66f to Color(0xFFFFF8E7).copy(alpha = 0.42f),
+                0.71f to Color.Transparent,
+                1f to Color.Transparent,
+                center = center
+            )
+            rotate(degrees = rotation, pivot = center) {
+                drawArc(
+                    brush = shineBrush,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    alpha = 0.30f,
+                    style = Stroke(stroke * 2.1f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = shineBrush,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val shownLabel = label ?: "$percent%"
+            val labelSize = when {
+                size >= 96.dp -> 24.sp
+                size >= 64.dp -> 19.sp
+                size >= 44.dp -> 14.sp
+                else -> 9.sp
+            }
+            val labelLineHeight = when {
+                size >= 96.dp -> 26.sp
+                size >= 64.dp -> 21.sp
+                size >= 44.dp -> 16.sp
+                else -> 12.sp
+            }
             Text(
                 text = shownLabel,
                 style = if (large) {
                     MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = Cinzel,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = if (size >= 96.dp) 24.sp else 19.sp,
-                        lineHeight = if (size >= 96.dp) 26.sp else 21.sp
+                        fontSize = labelSize,
+                        lineHeight = labelLineHeight
                     )
                 } else {
                     MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (size >= 48.dp) 17.sp else 9.sp,
+                        fontSize = labelSize,
+                        lineHeight = labelLineHeight,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.sp
                     )
@@ -444,8 +474,12 @@ fun GlowRingGauge(
                 Text(
                     text = sublabel.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (large) 6.5.sp else 7.sp,
-                        letterSpacing = 1.2.sp,
+                        fontSize = when {
+                            large -> 6.5.sp
+                            size >= 44.dp -> 6.sp
+                            else -> 7.sp
+                        },
+                        letterSpacing = if (size >= 44.dp) 0.9.sp else 1.2.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = Ash,
@@ -488,7 +522,7 @@ fun GraceRingGauge(
         progress = progress,
         modifier = modifier,
         size = gaugeSize,
-        strokeWidth = if (compact) 4.dp else 5.dp,
+        strokeWidth = if (compact) 5.dp else 6.dp,
         percent = percent,
         sublabel = sublabel
     )

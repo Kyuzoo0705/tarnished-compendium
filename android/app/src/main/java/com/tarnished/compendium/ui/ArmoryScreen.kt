@@ -89,6 +89,7 @@ import com.tarnished.compendium.CompendiumViewModel
 import com.tarnished.compendium.R
 import com.tarnished.compendium.UiState
 import com.tarnished.compendium.data.Armory
+import com.tarnished.compendium.data.ArmoryLoadout
 import com.tarnished.compendium.data.CompendiumData
 import com.tarnished.compendium.data.GearItem
 import com.tarnished.compendium.domain.ArmorGroups
@@ -175,13 +176,8 @@ fun ArmoryScreen(
     val filtered = remember(
         items, state.armQuery, state.armCat, state.armDlc, state.armScaling,
         state.armReqAttr, state.armReqMin, state.armStatus, state.armWeight,
-        state.armFavouritesOnly, state.favourites, state.armLoadoutId, state.loadouts
+        state.armFavouritesOnly, state.favourites
     ) {
-        val loadoutItems: Set<String>? = if (state.armLoadoutId == "all") {
-            null
-        } else {
-            state.loadouts.firstOrNull { it.id == state.armLoadoutId }?.itemIds?.toSet() ?: emptySet()
-        }
         ArmoryFilters.apply(
             items = items,
             query = state.armQuery,
@@ -193,11 +189,17 @@ fun ArmoryScreen(
             status = state.armStatus,
             weightBand = state.armWeight,
             favouritesOnly = state.armFavouritesOnly,
-            favourites = state.favourites,
-            loadoutItems = loadoutItems
+            favourites = state.favourites
         )
     }
-    val showingSets = kind == "armors" && state.armorView != "pieces"
+
+    var openLoadoutId by rememberSaveable { mutableStateOf<String?>(null) }
+    var addMode by rememberSaveable { mutableStateOf(false) }
+    var newLoadoutOpen by remember { mutableStateOf(false) }
+    var quickAddItemId by remember { mutableStateOf<String?>(null) }
+    val openLoadout = openLoadoutId?.let { id -> state.loadouts.firstOrNull { it.id == id } }
+    val browsingAdd = openLoadout != null && addMode
+    val showingSets = kind == "armors" && state.armorView != "pieces" && !browsingAdd
     val setGroups = remember(filtered, showingSets) {
         if (showingSets) ArmorGroups.group(filtered) else emptyList()
     }
@@ -208,16 +210,62 @@ fun ArmoryScreen(
         if (showingSets) HuntRules.paginate(setGroups, state.armPage, state.armPageSize) else null
     }
     val selected = state.selectedItemId?.let { data.gearById[it] }
-    var pickerItemId by remember { mutableStateOf<String?>(null) }
     val surfaceModifier = modifier.fillMaxSize().armoryBackdrop()
+    val activeLoadoutId = state.loadouts.firstOrNull { it.id == state.armLoadoutId }?.id
+    val quickTargetId = activeLoadoutId ?: state.loadouts.singleOrNull()?.id
+    val addTarget = if (browsingAdd) openLoadout else null
 
-    if (dualPane) {
+    LaunchedEffect(openLoadoutId, state.loadouts) {
+        if (openLoadoutId != null && state.loadouts.none { it.id == openLoadoutId }) {
+            openLoadoutId = null
+            addMode = false
+        }
+    }
+
+    val openLoadoutCard: (ArmoryLoadout) -> Unit = { loadout ->
+        openLoadoutId = loadout.id
+        addMode = false
+        vm.setActiveLoadout(loadout.id)
+        vm.selectItem(null)
+    }
+    val toggleQuickAdd: (GearItem) -> Unit = { item ->
+        val targetId = addTarget?.id ?: quickTargetId
+        if (targetId != null) {
+            vm.toggleLoadoutItem(targetId, item.id)
+        } else {
+            quickAddItemId = item.id
+        }
+    }
+
+    if (openLoadout != null && !browsingAdd) {
+        LoadoutView(
+            data = data,
+            loadout = openLoadout,
+            vm = vm,
+            onBack = { openLoadoutId = null },
+            onAddItems = { addMode = true },
+            onDeleted = {
+                openLoadoutId = null
+                addMode = false
+            },
+            modifier = surfaceModifier
+        )
+    } else if (dualPane) {
         Row(modifier = surfaceModifier) {
             ArmoryListPane(
                 armory = armory,
                 state = state,
                 vm = vm,
+                gearById = data.gearById,
                 categories = categories,
+                loadouts = state.loadouts,
+                activeLoadoutId = activeLoadoutId,
+                quickTargetId = addTarget?.id ?: quickTargetId,
+                addTarget = addTarget,
+                onOpenLoadout = openLoadoutCard,
+                onNewLoadout = { newLoadoutOpen = true },
+                onQuickAdd = toggleQuickAdd,
+                onExitAddMode = { addMode = false },
                 filteredCount = filtered.size,
                 kindTotal = items.size,
                 showingSets = showingSets,
@@ -232,7 +280,6 @@ fun ArmoryScreen(
                     item = selected,
                     isFavourite = selected.id in state.favourites,
                     onToggleFavourite = { vm.toggleFavourite(selected.id) },
-                    onAddToLoadout = { pickerItemId = selected.id },
                     modifier = Modifier
                         .weight(0.46f)
                         .fillMaxHeight()
@@ -251,7 +298,16 @@ fun ArmoryScreen(
             armory = armory,
             state = state,
             vm = vm,
+            gearById = data.gearById,
             categories = categories,
+            loadouts = state.loadouts,
+            activeLoadoutId = activeLoadoutId,
+            quickTargetId = addTarget?.id ?: quickTargetId,
+            addTarget = addTarget,
+            onOpenLoadout = openLoadoutCard,
+            onNewLoadout = { newLoadoutOpen = true },
+            onQuickAdd = toggleQuickAdd,
+            onExitAddMode = { addMode = false },
             filteredCount = filtered.size,
             kindTotal = items.size,
             showingSets = showingSets,
@@ -262,13 +318,28 @@ fun ArmoryScreen(
         )
     }
 
-    val pickerItem = pickerItemId?.let { data.gearById[it] }
-    if (pickerItem != null) {
+    if (newLoadoutOpen) {
+        NewLoadoutDialog(
+            onDismiss = { newLoadoutOpen = false },
+            onCreate = { name ->
+                val id = vm.createLoadout(name)
+                newLoadoutOpen = false
+                if (id != null) {
+                    openLoadoutId = id
+                    addMode = false
+                    vm.setActiveLoadout(id)
+                    vm.selectItem(null)
+                }
+            }
+        )
+    }
+    val quickAddItem = quickAddItemId?.let { data.gearById[it] }
+    if (quickAddItem != null) {
         LoadoutPickerDialog(
-            item = pickerItem,
+            item = quickAddItem,
             state = state,
             vm = vm,
-            onDismiss = { pickerItemId = null }
+            onDismiss = { quickAddItemId = null }
         )
     }
 }
@@ -278,7 +349,16 @@ private fun ArmoryListPane(
     armory: Armory,
     state: UiState,
     vm: CompendiumViewModel,
+    gearById: Map<String, GearItem>,
     categories: List<String>,
+    loadouts: List<ArmoryLoadout>,
+    activeLoadoutId: String?,
+    quickTargetId: String?,
+    addTarget: ArmoryLoadout?,
+    onOpenLoadout: (ArmoryLoadout) -> Unit,
+    onNewLoadout: () -> Unit,
+    onQuickAdd: (GearItem) -> Unit,
+    onExitAddMode: () -> Unit,
     filteredCount: Int,
     kindTotal: Int,
     showingSets: Boolean,
@@ -293,7 +373,7 @@ private fun ArmoryListPane(
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" ||
         state.armDlc != "all" || state.armScaling != "all" || state.armReqAttr != "all" ||
         state.armReqMin > 0 || state.armStatus != "all" || state.armWeight != "all" ||
-        state.armFavouritesOnly || state.armLoadoutId != "all"
+        state.armFavouritesOnly
     val activeFilterCount = listOf(
         state.armQuery.isNotBlank(),
         state.armCat != "all",
@@ -302,14 +382,16 @@ private fun ArmoryListPane(
         state.armReqAttr != "all" || state.armReqMin > 0,
         state.armStatus != "all",
         state.armWeight != "all",
-        state.armFavouritesOnly,
-        state.armLoadoutId != "all"
+        state.armFavouritesOnly
     ).count { it }
     val listResetKey = listOf<Any>(
         state.armPage, state.armPageSize, state.armQuery, state.armCat, state.armDlc,
         state.armScaling, state.armReqAttr, state.armReqMin, state.armStatus, state.armWeight,
-        state.armFavouritesOnly, state.armLoadoutId, state.armKind, state.armorView, state.armView
+        state.armFavouritesOnly, state.armKind, state.armorView, state.armView
     )
+    val quickTargetItemIds = remember(loadouts, quickTargetId) {
+        loadouts.firstOrNull { it.id == quickTargetId }?.itemIds?.toSet() ?: emptySet()
+    }
 
     val catOptions = remember(categories) {
         listOf("all" to "All categories") + categories.map { it to it }
@@ -327,9 +409,6 @@ private fun ArmoryListPane(
         listOf("all" to "Any attribute") + ArmoryFilters.SCALING_ATTRS.map { it to it }
     }
     val weightOptions = remember { ArmoryFilters.WEIGHT_BANDS }
-    val loadoutOptions = remember(state.loadouts) {
-        listOf("all" to "All items") + state.loadouts.map { it.id to "${it.name} (${it.itemIds.size})" }
-    }
     val allSetsCount = remember(armory) {
         ArmorGroups.group(armory.armors).count { it.isSet }
     }
@@ -343,15 +422,33 @@ private fun ArmoryListPane(
                 .padding(horizontal = 14.dp)
         ) {
             Spacer(Modifier.height(8.dp))
-            ArmoryHero(
-                kindName = kindLabel(state.armKind),
-                kindTotal = kindTotal,
-                filteredCount = filteredCount,
-                hasFilters = hasFilters,
-                favourites = state.favourites.size,
-                loadouts = state.loadouts.size,
-                compact = compact
-            )
+            if (addTarget != null) {
+                LoadoutAddBanner(
+                    loadout = addTarget,
+                    onDone = onExitAddMode,
+                    compact = compact
+                )
+            } else {
+                ArmoryHero(
+                    kind = state.armKind,
+                    kindName = kindLabel(state.armKind),
+                    kindTotal = kindTotal,
+                    filteredCount = filteredCount,
+                    hasFilters = hasFilters,
+                    favourites = state.favourites.size,
+                    loadouts = loadouts.size,
+                    compact = compact
+                )
+                Spacer(Modifier.height(10.dp))
+                LoadoutShelf(
+                    gearById = gearById,
+                    loadouts = loadouts,
+                    activeLoadoutId = activeLoadoutId,
+                    onOpen = onOpenLoadout,
+                    onNew = onNewLoadout,
+                    compact = compact
+                )
+            }
             Spacer(Modifier.height(10.dp))
             SearchField(
                 value = state.armQuery,
@@ -462,20 +559,6 @@ private fun ArmoryListPane(
                         value = state.armReqMin,
                         onChange = vm::setArmReqMin
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        DropdownChoice(
-                            label = "Loadout",
-                            options = loadoutOptions,
-                            selected = state.armLoadoutId,
-                            onSelect = vm::setArmLoadoutFilter,
-                            iconRes = R.drawable.ic_armory,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                     ChoiceChip(
                         label = "Favourites only (${state.favourites.size})",
                         selected = state.armFavouritesOnly,
@@ -645,6 +728,8 @@ private fun ArmoryListPane(
                                 selected = dualPane && state.selectedItemId == item.id,
                                 isFavourite = item.id in state.favourites,
                                 onToggleFavourite = { vm.toggleFavourite(item.id) },
+                                inLoadout = item.id in quickTargetItemIds,
+                                onToggleLoadout = { onQuickAdd(item) },
                                 onClick = {
                                     if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                                 },
@@ -669,6 +754,8 @@ private fun ArmoryListPane(
                             GearGridTile(
                                 item = item,
                                 selected = dualPane && state.selectedItemId == item.id,
+                                inLoadout = item.id in quickTargetItemIds,
+                                onToggleLoadout = { onQuickAdd(item) },
                                 onClick = {
                                     if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                                 }
@@ -702,6 +789,8 @@ private fun ArmoryListPane(
                                 selected = dualPane && state.selectedItemId == item.id,
                                 isFavourite = item.id in state.favourites,
                                 onToggleFavourite = { vm.toggleFavourite(item.id) },
+                                inLoadout = item.id in quickTargetItemIds,
+                                onToggleLoadout = { onQuickAdd(item) },
                                 onClick = {
                                     if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                                 },
@@ -722,6 +811,7 @@ private fun ArmoryListPane(
 
 @Composable
 private fun ArmoryHero(
+    kind: String,
     kindName: String,
     kindTotal: Int,
     filteredCount: Int,
@@ -747,8 +837,6 @@ private fun ArmoryHero(
     } else {
         0.35f
     }
-    val fraction = if (kindTotal > 0) filteredCount.toFloat() / kindTotal else 0f
-    val percent = (fraction.coerceIn(0f, 1f) * 100f).roundToInt()
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -761,22 +849,22 @@ private fun ArmoryHero(
                 val w = size.width
                 val h = size.height
                 val hair = 1.dp.toPx()
-                val center = Offset(w * 0.90f, h * 0.10f)
+                val center = Offset(w * 0.88f, h * 0.54f)
                 drawCircle(
                     color = Gold.copy(alpha = 0.10f),
-                    radius = h * 0.95f,
+                    radius = h * 0.78f,
                     center = center,
                     style = Stroke(hair)
                 )
                 drawCircle(
                     color = Gold.copy(alpha = 0.07f),
-                    radius = h * 0.66f,
+                    radius = h * 0.55f,
                     center = center,
                     style = Stroke(hair)
                 )
                 drawCircle(
                     color = GoldHi.copy(alpha = 0.10f),
-                    radius = h * 0.38f,
+                    radius = h * 0.32f,
                     center = center,
                     style = Stroke(hair)
                 )
@@ -823,17 +911,10 @@ private fun ArmoryHero(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(if (compact) 10.dp else 14.dp),
+                .padding(if (compact) 12.dp else 15.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
         ) {
-            GraceRingGauge(
-                progress = fraction,
-                percent = percent,
-                gaugeSize = if (compact) 76.dp else 92.dp,
-                compact = compact,
-                sublabel = "SHOWN"
-            )
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -862,8 +943,8 @@ private fun ArmoryHero(
                     text = kindName,
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = Cinzel,
-                        fontSize = if (compact) 18.sp else 22.sp,
-                        lineHeight = if (compact) 21.sp else 25.sp,
+                        fontSize = if (compact) 19.sp else 23.sp,
+                        lineHeight = if (compact) 22.sp else 26.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
                     color = GoldHi,
@@ -885,7 +966,7 @@ private fun ArmoryHero(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
+                Spacer(Modifier.height(if (compact) 5.dp else 7.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp)
@@ -900,8 +981,622 @@ private fun ArmoryHero(
                     ArmoryHeroMeta(iconRes = R.drawable.ic_armory, text = "$loadouts loadouts")
                 }
             }
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 60.dp else 74.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Gold.copy(alpha = 0.22f), Gold.copy(alpha = 0.06f), Color.Transparent)
+                        )
+                    )
+                    .border(1.dp, Gold.copy(alpha = 0.36f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(KIND_ICONS[kind] ?: R.drawable.ic_armory),
+                    contentDescription = null,
+                    tint = GoldHi.copy(alpha = 0.9f),
+                    modifier = Modifier.size(if (compact) 27.dp else 34.dp)
+                )
+            }
         }
     }
+}
+
+@Composable
+private fun LoadoutShelf(
+    gearById: Map<String, GearItem>,
+    loadouts: List<ArmoryLoadout>,
+    activeLoadoutId: String?,
+    onOpen: (ArmoryLoadout) -> Unit,
+    onNew: () -> Unit,
+    compact: Boolean
+) {
+    val cardShape = RoundedCornerShape(14.dp)
+    val cardHeight = if (compact) 88.dp else 96.dp
+    val cardWidth = if (compact) 186.dp else 206.dp
+    val ringSize = if (compact) 50.dp else 56.dp
+    val ringStroke = if (compact) 4.5.dp else 5.dp
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionLabel("Loadouts", Modifier.weight(1f))
+            Text(
+                text = if (loadouts.isEmpty()) "Build your first loadout"
+                else "${loadouts.size} saved · tap to open",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.sp,
+                    letterSpacing = 0.4.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = Ash,
+                maxLines = 1
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            loadouts.forEach { loadout ->
+                val selected = loadout.id == activeLoadoutId
+                val previewItems = loadout.itemIds.take(4).mapNotNull { gearById[it] }
+                Column(
+                    modifier = Modifier
+                        .width(cardWidth)
+                        .height(cardHeight)
+                        .panel(
+                            shape = cardShape,
+                            selected = selected,
+                            background = if (selected) {
+                                Brush.linearGradient(listOf(Umber2, PanelTop, Panel))
+                            } else {
+                                Brush.linearGradient(listOf(PanelTop, Umber, Panel))
+                            },
+                            borderColor = if (selected) Gold else GoldLine.copy(alpha = 0.85f)
+                        )
+                        .clickable(onClickLabel = "Open loadout ${loadout.name}") { onOpen(loadout) }
+                        .padding(
+                            horizontal = if (compact) 9.dp else 10.dp,
+                            vertical = if (compact) 8.dp else 9.dp
+                        ),
+                    verticalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GlowRingGauge(
+                            progress = 1f,
+                            size = ringSize,
+                            strokeWidth = ringStroke,
+                            label = loadout.itemIds.size.toString(),
+                            sublabel = "items"
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = loadout.name,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontSize = if (compact) 12.5.sp else 13.5.sp,
+                                    lineHeight = if (compact) 15.sp else 17.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = if (selected) GoldHi else Bone,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (selected) {
+                                Spacer(Modifier.height(1.dp))
+                                Text(
+                                    text = "ACTIVE TARGET",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 7.sp,
+                                        letterSpacing = 0.9.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = Gold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        if (previewItems.isEmpty()) {
+                            Text(
+                                text = "Empty loadout",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Normal
+                                ),
+                                color = AshDim,
+                                maxLines = 1
+                            )
+                        } else {
+                            previewItems.forEach { item ->
+                                GearIcon(
+                                    item = item,
+                                    size = if (compact) 17.dp else 19.dp,
+                                    shape = RoundedCornerShape(4.dp)
+                                )
+                            }
+                            val extra = loadout.itemIds.size - previewItems.size
+                            if (extra > 0) {
+                                Text(
+                                    text = "+$extra",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Medium
+                                    ),
+                                    color = Ash,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .width(if (compact) 112.dp else 124.dp)
+                    .height(cardHeight)
+                    .panel(
+                        shape = cardShape,
+                        background = Brush.verticalGradient(listOf(PanelTop, Panel)),
+                        borderColor = GoldLine.copy(alpha = 0.75f)
+                    )
+                    .clickable(onClickLabel = "Create new loadout", onClick = onNew)
+                    .padding(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(GoldSoft, CircleShape)
+                        .border(1.dp, GoldLine, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_plus),
+                        contentDescription = null,
+                        tint = GoldHi,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = "New loadout",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = BoneDim,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadoutAddBanner(
+    loadout: ArmoryLoadout,
+    onDone: () -> Unit,
+    compact: Boolean
+) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(
+                shape = shape,
+                background = Brush.linearGradient(listOf(Umber2, PanelTop, Panel)),
+                borderColor = Gold.copy(alpha = 0.5f)
+            )
+            .padding(horizontal = 6.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        IconButton(
+            onClick = onDone,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_chev_left),
+                contentDescription = "Back to ${loadout.name}",
+                tint = GoldHi,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            SectionLabel("Adding to loadout")
+            Spacer(Modifier.height(1.dp))
+            Text(
+                text = loadout.name,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = if (compact) 13.sp else 14.sp,
+                    lineHeight = 17.sp
+                ),
+                color = GoldHi,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "Tap + to add, ✓ to remove",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 10.sp,
+                    lineHeight = 13.sp
+                ),
+                color = BoneDim,
+                maxLines = 1
+            )
+        }
+        GlowRingGauge(
+            progress = 1f,
+            size = 46.dp,
+            strokeWidth = 4.dp,
+            label = loadout.itemIds.size.toString()
+        )
+        TextButton(
+            onClick = onDone,
+            modifier = Modifier.heightIn(min = 40.dp),
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+        ) {
+            Text(
+                text = "Done",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                color = GoldHi,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoadoutView(
+    data: CompendiumData,
+    loadout: ArmoryLoadout,
+    vm: CompendiumViewModel,
+    onBack: () -> Unit,
+    onAddItems: () -> Unit,
+    onDeleted: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val compact = LocalCompactMode.current
+    val motion = LocalMotionEnabled.current
+    val items = remember(loadout.itemIds, data.gearById) {
+        loadout.itemIds.mapNotNull { data.gearById[it] }
+    }
+    var confirmDelete by remember { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp)
+        ) {
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable(onClickLabel = "Back to Armory", onClick = onBack)
+                    .heightIn(min = 40.dp)
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_chev_left),
+                    contentDescription = null,
+                    tint = GoldHi,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = "Back to Armory",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = GoldHi
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .panel(
+                        shape = RoundedCornerShape(16.dp),
+                        background = Brush.linearGradient(listOf(PanelTop, Umber, Panel)),
+                        borderColor = Gold.copy(alpha = 0.42f)
+                    )
+            ) {
+                Column(Modifier.padding(if (compact) 11.dp else 14.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 9.dp else 12.dp)
+                    ) {
+                        GlowRingGauge(
+                            progress = 1f,
+                            size = if (compact) 58.dp else 68.dp,
+                            strokeWidth = if (compact) 5.dp else 6.dp,
+                            label = items.size.toString(),
+                            sublabel = "items"
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionLabel("Loadout")
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = loadout.name,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = Cinzel,
+                                    fontSize = if (compact) 19.sp else 22.sp,
+                                    lineHeight = if (compact) 23.sp else 27.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = GoldHi,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${items.size} saved ${if (items.size == 1) "item" else "items"}",
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                ),
+                                color = BoneDim,
+                                maxLines = 1
+                            )
+                        }
+                        IconButton(
+                            onClick = { confirmDelete = true },
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_trash),
+                                contentDescription = "Delete ${loadout.name}",
+                                tint = CrimsonInk,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(if (compact) 10.dp else 12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 46.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(GoldSoft)
+                            .border(1.dp, Gold.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                            .clickable(
+                                onClickLabel = "Add items to ${loadout.name}",
+                                onClick = onAddItems
+                            )
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_plus),
+                            contentDescription = null,
+                            tint = GoldHi,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "Add items",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = GoldHi
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = "Browse the Armory",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Normal,
+                                letterSpacing = 0.4.sp
+                            ),
+                            color = BoneDim,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+        }
+        if (items.isEmpty()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                EmptyDetail(
+                    title = "This loadout is empty",
+                    body = "Tap Add items to browse the Armory and pick weapons, shields, armor pieces or talismans."
+                )
+            }
+        } else {
+            LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = PaddingValues(
+                    start = 14.dp,
+                    end = 14.dp,
+                    top = 2.dp,
+                    bottom = if (compact) 14.dp else 18.dp
+                ),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                items(items, key = { it.id }) { item ->
+                    val enterModifier = if (motion) {
+                        Modifier.animateItem(
+                            fadeInSpec = tween(220),
+                            placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                            fadeOutSpec = tween(150)
+                        )
+                    } else {
+                        Modifier
+                    }
+                    LoadoutItemCard(
+                        item = item,
+                        onRemove = { vm.toggleLoadoutItem(loadout.id, item.id) },
+                        modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                    )
+                }
+            }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            containerColor = Umber,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = Bone,
+            textContentColor = BoneDim,
+            title = { Text("Delete loadout?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    text = "Remove ${loadout.name} from your loadouts? Your Armory items and favourites stay untouched.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                    color = BoneDim
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        vm.deleteLoadout(loadout.id)
+                        onDeleted()
+                    }
+                ) {
+                    Text("Delete", color = CrimsonInk, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("Cancel", color = GoldHi)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun LoadoutItemCard(
+    item: GearItem,
+    onRemove: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .panel(shape = RoundedCornerShape(10.dp))
+            .heightIn(min = 68.dp)
+            .padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        GearIcon(
+            item = item,
+            size = 48.dp,
+            shape = RoundedCornerShape(9.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.5.sp),
+                color = Bone,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = itemKindLabel(item) + " · " + item.category,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.5.sp,
+                    letterSpacing = 0.2.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = Ash,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (item.kind == "armors" && item.armorSet.isNotBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = item.armorSet,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                    color = GoldHi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(44.dp)
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_x),
+                contentDescription = "Remove ${item.name} from loadout",
+                tint = CrimsonInk,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun NewLoadoutDialog(
+    onDismiss: () -> Unit,
+    onCreate: (String) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Umber,
+        shape = RoundedCornerShape(12.dp),
+        titleContentColor = Bone,
+        textContentColor = BoneDim,
+        title = { Text("New loadout", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Name this loadout, then add weapons, shields, armor pieces and talismans.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                    color = BoneDim
+                )
+                SearchField(
+                    value = name,
+                    onValueChange = { name = it.take(60) },
+                    placeholder = "Loadout name"
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onCreate(name) },
+                enabled = name.isNotBlank()
+            ) {
+                Text(
+                    text = "Create",
+                    color = if (name.isNotBlank()) GoldHi else AshDim,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = Ash)
+            }
+        }
+    )
 }
 
 @Composable
@@ -1439,7 +2134,9 @@ private fun GearCard(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inLoadout: Boolean = false,
+    onToggleLoadout: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(10.dp)
     Box(
@@ -1523,6 +2220,9 @@ private fun GearCard(
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
+                if (onToggleLoadout != null) {
+                    LoadoutToggleButton(inLoadout = inLoadout, onToggle = onToggleLoadout)
+                }
                 FavouriteIconButton(
                     isFavourite = isFavourite,
                     onToggle = onToggleFavourite
@@ -1545,7 +2245,9 @@ private fun GearListRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inLoadout: Boolean = false,
+    onToggleLoadout: (() -> Unit)? = null
 ) {
     val shape = RoundedCornerShape(8.dp)
     Row(
@@ -1616,6 +2318,9 @@ private fun GearListRow(
                 }
             }
         }
+        if (onToggleLoadout != null) {
+            LoadoutToggleButton(inLoadout = inLoadout, onToggle = onToggleLoadout)
+        }
         FavouriteIconButton(
             isFavourite = isFavourite,
             onToggle = onToggleFavourite
@@ -1625,6 +2330,25 @@ private fun GearListRow(
             contentDescription = null,
             tint = AshDim,
             modifier = Modifier.size(15.dp)
+        )
+    }
+}
+
+@Composable
+private fun LoadoutToggleButton(
+    inLoadout: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    IconButton(
+        onClick = onToggle,
+        modifier = modifier.size(40.dp)
+    ) {
+        Icon(
+            painter = painterResource(if (inLoadout) R.drawable.ic_check else R.drawable.ic_plus),
+            contentDescription = if (inLoadout) "Remove from loadout" else "Add to loadout",
+            tint = if (inLoadout) GoldHi else Gold,
+            modifier = Modifier.size(16.dp)
         )
     }
 }
@@ -1653,7 +2377,9 @@ private fun GearGridTile(
     item: GearItem,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inLoadout: Boolean = false,
+    onToggleLoadout: (() -> Unit)? = null
 ) {
     Column(
         modifier = modifier
@@ -1700,7 +2426,12 @@ private fun GearGridTile(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (item.dlc) TagBadge("DLC")
+            Column(horizontalAlignment = Alignment.End) {
+                if (onToggleLoadout != null) {
+                    LoadoutToggleButton(inLoadout = inLoadout, onToggle = onToggleLoadout)
+                }
+                if (item.dlc) TagBadge("DLC")
+            }
         }
         Spacer(Modifier.height(7.dp))
         Text(
@@ -1784,8 +2515,7 @@ fun GearDetail(
     item: GearItem,
     modifier: Modifier = Modifier,
     isFavourite: Boolean = false,
-    onToggleFavourite: (() -> Unit)? = null,
-    onAddToLoadout: (() -> Unit)? = null
+    onToggleFavourite: (() -> Unit)? = null
 ) {
     val scroll = rememberScrollState()
     LaunchedEffect(item.id) { scroll.scrollTo(0) }
@@ -1852,44 +2582,27 @@ fun GearDetail(
                         MetaPill("Armor set", item.armorSet, R.drawable.ic_chest)
                     }
                 }
-                if (onToggleFavourite != null || onAddToLoadout != null) {
+                if (onToggleFavourite != null) {
                     Spacer(Modifier.height(10.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (onToggleFavourite != null) {
-                            ChoiceChip(
-                                label = if (isFavourite) "Favourited" else "Favourite",
-                                selected = isFavourite,
-                                onClick = onToggleFavourite,
-                                leading = {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (isFavourite) R.drawable.ic_star_filled else R.drawable.ic_star
-                                        ),
-                                        contentDescription = null,
-                                        tint = if (isFavourite) GoldInk else Gold,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            )
-                        }
-                        if (onAddToLoadout != null) {
-                            ChoiceChip(
-                                label = "Add to loadout",
-                                selected = false,
-                                onClick = onAddToLoadout,
-                                leading = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_plus),
-                                        contentDescription = null,
-                                        tint = Gold,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            )
-                        }
+                        ChoiceChip(
+                            label = if (isFavourite) "Favourited" else "Favourite",
+                            selected = isFavourite,
+                            onClick = onToggleFavourite,
+                            leading = {
+                                Icon(
+                                    painter = painterResource(
+                                        if (isFavourite) R.drawable.ic_star_filled else R.drawable.ic_star
+                                    ),
+                                    contentDescription = null,
+                                    tint = if (isFavourite) GoldInk else Gold,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                        )
                     }
                 }
             }
@@ -2193,7 +2906,6 @@ fun ItemOverlay(
     vm: CompendiumViewModel,
     onDismiss: () -> Unit
 ) {
-    var pickerOpen by remember { mutableStateOf(false) }
     OverlayWindow(
         title = "Armory",
         onDismiss = onDismiss,
@@ -2209,16 +2921,7 @@ fun ItemOverlay(
             item = item,
             modifier = Modifier.fillMaxSize(),
             isFavourite = item.id in state.favourites,
-            onToggleFavourite = { vm.toggleFavourite(item.id) },
-            onAddToLoadout = { pickerOpen = true }
-        )
-    }
-    if (pickerOpen) {
-        LoadoutPickerDialog(
-            item = item,
-            state = state,
-            vm = vm,
-            onDismiss = { pickerOpen = false }
+            onToggleFavourite = { vm.toggleFavourite(item.id) }
         )
     }
 }
@@ -2355,7 +3058,10 @@ private fun LoadoutPickerDialog(
                                         } else {
                                             "Add to ${loadout.name}"
                                         }
-                                    ) { vm.toggleLoadoutItem(loadout.id, item.id) }
+                                    ) {
+                                        vm.toggleLoadoutItem(loadout.id, item.id)
+                                        vm.setActiveLoadout(loadout.id)
+                                    }
                                     .padding(start = 10.dp, end = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
