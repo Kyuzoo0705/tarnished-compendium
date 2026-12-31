@@ -544,7 +544,8 @@ private fun ArmoryListPane(
                     state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        horizontal = 14.dp,
+                        start = 14.dp,
+                        end = 14.dp,
                         top = if (compact) 3.dp else 6.dp,
                         bottom = if (compact) 12.dp else 16.dp
                     ),
@@ -566,7 +567,8 @@ private fun ArmoryListPane(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        horizontal = 14.dp,
+                        start = 14.dp,
+                        end = 14.dp,
                         top = if (compact) 3.dp else 6.dp,
                         bottom = if (compact) 12.dp else 16.dp
                     ),
@@ -606,7 +608,8 @@ private fun ArmoryListPane(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        horizontal = 14.dp,
+                        start = 14.dp,
+                        end = 14.dp,
                         top = if (compact) 3.dp else 6.dp,
                         bottom = if (compact) 12.dp else 16.dp
                     ),
@@ -631,7 +634,8 @@ private fun ArmoryListPane(
                     state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        horizontal = 14.dp,
+                        start = 14.dp,
+                        end = 14.dp,
                         top = if (compact) 3.dp else 6.dp,
                         bottom = if (compact) 12.dp else 16.dp
                     ),
@@ -652,7 +656,8 @@ private fun ArmoryListPane(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
-                        horizontal = 14.dp,
+                        start = 14.dp,
+                        end = 14.dp,
                         top = if (compact) 3.dp else 6.dp,
                         bottom = if (compact) 12.dp else 16.dp
                     ),

@@ -1191,7 +1191,7 @@ private fun TransitionPreview(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (value % 2 == 0) GoldGradSoft else CrimsonSoft),
+                        .background(if (value % 2 == 0) GoldSoft else CrimsonSoft),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
