@@ -92,6 +92,7 @@ class DataIntegrityTest {
                 val icon = item.optString("icon")
                 assertTrue("$kind/$name missing icon field", icon.isNotBlank())
                 assertTrue("$kind/$name missing icon asset $icon", File(assets, icon).isFile)
+                assertTrue("$kind/$name still uses fallback icon $icon", !icon.contains("fallback_"))
             }
         }
     }
