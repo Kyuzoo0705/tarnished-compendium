@@ -5,11 +5,11 @@ plugins {
 }
 
 android {
-    namespace = "com.kyuzoo.tarnishedcompendium"
+    namespace = "com.tarnished.compendium"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.kyuzoo.tarnishedcompendium"
+        applicationId = "com.tarnished.compendium"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

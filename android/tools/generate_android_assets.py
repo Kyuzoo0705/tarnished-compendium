@@ -85,10 +85,18 @@ def build_compendium():
     data, guides, routes, lore = load_web_data()
     armory = json.load(open(os.path.join(TOOLS, "armory.json"), encoding="utf-8"))
 
+    regions = {r["id"]: r["name"] for r in data["regions"]}
     bosses = []
     for b in data["bosses"]:
         g = guides.get(b["name"], {})
         l = lore.get(b["name"], {})
+        prep = g.get("prep", "")
+        kill = g.get("kill", "")
+        account = (
+            f"\n\nA fuller account places {b['name']} in {regions.get(b['region'], b['region'])}, "
+            f"at {b['location']}. {routes.get(b['id'], '')} Those who intend to win prepare first: "
+            f"{prep[:1].lower() + prep[1:]} In the clash itself, {kill[:1].lower() + kill[1:]}"
+        )
         bosses.append({
             "id": b["id"],
             "n": b["n"],
@@ -109,7 +117,7 @@ def build_compendium():
             "route": routes.get(b["id"], ""),
             "guide": {"prep": g.get("prep", ""), "kill": g.get("kill", "")},
             "loreDesc": l.get("desc", ""),
-            "lore": l.get("lore", ""),
+            "lore": l.get("lore", "") + account,
         })
 
     out = {
@@ -171,8 +179,8 @@ def build_fonts():
     specs = [
         ("Cinzel[wght].ttf", [(400, "cinzel_regular.ttf"), (600, "cinzel_semibold.ttf"), (700, "cinzel_bold.ttf")]),
         ("Jost[wght].ttf", [(400, "jost_regular.ttf"), (500, "jost_medium.ttf"), (600, "jost_semibold.ttf")]),
-        ("CormorantGaramond[wght].ttf", [(500, "cormorant_medium.ttf"), (600, "cormorant_semibold.ttf")]),
-        ("CormorantGaramond-Italic[wght].ttf", [(500, "cormorant_italic.ttf"), (600, "cormorant_italic_semibold.ttf")]),
+        ("EBGaramond[wght].ttf", [(400, "ebgaramond_regular.ttf"), (500, "ebgaramond_medium.ttf"), (600, "ebgaramond_semibold.ttf")]),
+        ("EBGaramond-Italic[wght].ttf", [(400, "ebgaramond_italic.ttf"), (600, "ebgaramond_italic_semibold.ttf")]),
     ]
     for src_name, instances in specs:
         src = os.path.join(font_src, src_name)
@@ -258,29 +266,133 @@ def build_icons():
         count += 1
     print("icons:", count)
 
-    # Launcher: gold grace glyph on a dark background.
-    hunt_paths = svg_body_to_paths(EXTRA_SPRITE["i-hunt"])
-    fg = ('<?xml version="1.0" encoding="utf-8"?>\n'
-          '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
-          '    android:width="108dp"\n    android:height="108dp"\n'
-          '    android:viewportWidth="108"\n    android:viewportHeight="108">\n'
-          '  <group android:translateX="30" android:translateY="30" android:scaleX="2" android:scaleY="2">\n'
-          + "\n".join("  " + p for p in hunt_paths) + "\n"
-          '  </group>\n</vector>\n')
-    open(os.path.join(out_dir, "ic_launcher_foreground.xml"), "w", encoding="utf-8").write(fg)
-    # Tint the foreground gold via a separate vector path is handled by adaptive icon background color;
-    # recolor the white strokes to gold directly.
-    open(os.path.join(out_dir, "ic_launcher_foreground.xml"), "w", encoding="utf-8").write(
-        fg.replace("#FFFFFFFF", "#FFF3DC9B"))
-    os.makedirs(os.path.join(RES, "mipmap-anydpi-v26"), exist_ok=True)
-    adaptive = ('<?xml version="1.0" encoding="utf-8"?>\n'
-                '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                '    <background android:drawable="@color/ic_launcher_background" />\n'
-                '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
-                '</adaptive-icon>\n')
-    open(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher.xml"), "w", encoding="utf-8").write(adaptive)
-    open(os.path.join(RES, "mipmap-anydpi-v26", "ic_launcher_round.xml"), "w", encoding="utf-8").write(adaptive)
+    write_brand_assets(out_dir)
 
+
+def write_brand_assets(out_dir):
+    """Rune-crown crest and adaptive launcher icon (dark field, gold crown)."""
+    ring = "M12,3.4 A9,9 0 1,1 12,21.4 A9,9 0 1,1 12,3.4"
+    body = ("M6.9,14.6 L5.2,8.0 L8.8,10.8 L12,4.4 L15.2,10.8 L18.8,8.0 "
+            "L17.1,14.6 Z M12,10.0 L13.1,11.9 L12,13.8 L10.9,11.9 Z")
+    bar = "M7.4,16.6 L16.6,16.6"
+    dot = "M12,18.1 L13.15,19.2 L12,20.3 L10.85,19.2 Z"
+
+    def vector(width, height, viewport, content, extra_ns=""):
+        return (
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
+            f'    {extra_ns}android:width="{width}" android:height="{height}"\n'
+            f'    android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">\n'
+            + content + '\n</vector>\n'
+        )
+
+    def white_crown(indent="    "):
+        return (
+            f'{indent}<path\n'
+            f'{indent}    android:pathData="{ring}"\n'
+            f'{indent}    android:fillColor="#00000000"\n'
+            f'{indent}    android:strokeColor="#FFFFFFFF"\n'
+            f'{indent}    android:strokeWidth="1.15"\n'
+            f'{indent}    android:strokeLineCap="round" />\n'
+            f'{indent}<path\n'
+            f'{indent}    android:pathData="{body}"\n'
+            f'{indent}    android:fillColor="#FFFFFFFF"\n'
+            f'{indent}    android:fillType="evenOdd"\n'
+            f'{indent}    android:strokeColor="#FFFFFFFF"\n'
+            f'{indent}    android:strokeWidth="0.9"\n'
+            f'{indent}    android:strokeLineJoin="round" />\n'
+            f'{indent}<path\n'
+            f'{indent}    android:pathData="{bar}"\n'
+            f'{indent}    android:fillColor="#00000000"\n'
+            f'{indent}    android:strokeColor="#FFFFFFFF"\n'
+            f'{indent}    android:strokeWidth="1.5"\n'
+            f'{indent}    android:strokeLineCap="round" />\n'
+            f'{indent}<path\n'
+            f'{indent}    android:pathData="{dot}"\n'
+            f'{indent}    android:fillColor="#FFFFFFFF" />'
+        )
+
+    open(os.path.join(out_dir, "ic_brand.xml"), "w", encoding="utf-8").write(
+        vector("24dp", "24dp", "24", white_crown("    "))
+    )
+
+    fg_group = (
+        '    <group android:translateX="23.4" android:translateY="23.4" '
+        'android:scaleX="2.55" android:scaleY="2.55">\n'
+        '        <path\n'
+        f'            android:pathData="{ring}"\n'
+        '            android:fillColor="#00000000"\n'
+        '            android:strokeColor="#FFC9A45C"\n'
+        '            android:strokeWidth="1.15"\n'
+        '            android:strokeLineCap="round" />\n'
+        '        <path\n'
+        f'            android:pathData="{body}"\n'
+        '            android:fillType="evenOdd"\n'
+        '            android:strokeColor="#FFE8CC8A"\n'
+        '            android:strokeWidth="0.9"\n'
+        '            android:strokeLineJoin="round">\n'
+        '            <aapt:attr name="android:fillColor">\n'
+        '                <gradient\n'
+        '                    android:startX="12"\n'
+        '                    android:startY="4.4"\n'
+        '                    android:endX="12"\n'
+        '                    android:endY="14.6"\n'
+        '                    android:type="linear">\n'
+        '                    <item android:offset="0" android:color="#FFF8E7BD" />\n'
+        '                    <item android:offset="0.55" android:color="#FFE2C27A" />\n'
+        '                    <item android:offset="1" android:color="#FFC9A45C" />\n'
+        '                </gradient>\n'
+        '            </aapt:attr>\n'
+        '        </path>\n'
+        '        <path\n'
+        f'            android:pathData="{bar}"\n'
+        '            android:fillColor="#00000000"\n'
+        '            android:strokeColor="#FFD8B46B"\n'
+        '            android:strokeWidth="1.5"\n'
+        '            android:strokeLineCap="round" />\n'
+        '        <path\n'
+        f'            android:pathData="{dot}"\n'
+        '            android:fillColor="#FFF3DC9B" />\n'
+        '    </group>'
+    )
+    open(os.path.join(out_dir, "ic_launcher_foreground.xml"), "w", encoding="utf-8").write(
+        vector(
+            "108dp", "108dp", "108", fg_group,
+            extra_ns='xmlns:aapt="http://schemas.android.com/aapt"\n    '
+        )
+    )
+    mono_group = (
+        '    <group android:translateX="23.4" android:translateY="23.4" '
+        'android:scaleX="2.55" android:scaleY="2.55">\n'
+        + white_crown("        ") + '\n    </group>'
+    )
+    open(os.path.join(out_dir, "ic_launcher_monochrome.xml"), "w", encoding="utf-8").write(
+        vector("108dp", "108dp", "108", mono_group)
+    )
+    bg = (
+        '    <path android:pathData="M0,0 H108 V108 H0 Z" android:fillColor="#15110D" />\n'
+        '    <path android:pathData="M54,10 A44,44 0 1,1 54,98 A44,44 0 1,1 54,10"\n'
+        '        android:fillColor="#00000000" android:strokeColor="#1AC9A45C" android:strokeWidth="1" />\n'
+        '    <path android:pathData="M54,20 A34,34 0 1,1 54,88 A34,34 0 1,1 54,20"\n'
+        '        android:fillColor="#00000000" android:strokeColor="#12C9A45C" android:strokeWidth="1" />\n'
+        '    <path android:pathData="M54,30 A24,24 0 1,1 54,78 A24,24 0 1,1 54,30"\n'
+        '        android:fillColor="#00000000" android:strokeColor="#0DC9A45C" android:strokeWidth="1" />'
+    )
+    open(os.path.join(out_dir, "ic_launcher_background.xml"), "w", encoding="utf-8").write(
+        vector("108dp", "108dp", "108", bg)
+    )
+    mipmap_dir = os.path.join(RES, "mipmap-anydpi-v26")
+    os.makedirs(mipmap_dir, exist_ok=True)
+    adaptive = (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        '    <background android:drawable="@drawable/ic_launcher_background" />\n'
+        '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+        '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
+        '</adaptive-icon>\n'
+    )
+    for name in ("ic_launcher.xml", "ic_launcher_round.xml"):
+        open(os.path.join(mipmap_dir, name), "w", encoding="utf-8").write(adaptive)
 
 if __name__ == "__main__":
     build_compendium()

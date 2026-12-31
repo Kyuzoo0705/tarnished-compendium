@@ -1,41 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-  <!-- Shattered ring, left half -->
-  <path
-      android:pathData="M9.2 4.1 A8.4 8.4 0 0 0 3.7 11.9 A8.4 8.4 0 0 0 9.1 19.7"
-      android:fillColor="#00000000"
-      android:strokeColor="#FFFFFFFF"
-      android:strokeWidth="1.7"
-      android:strokeLineCap="round" />
-  <!-- Shattered ring, right half -->
-  <path
-      android:pathData="M14.8 4.1 A8.4 8.4 0 0 1 20.3 11.9 A8.4 8.4 0 0 1 14.9 19.7"
-      android:fillColor="#00000000"
-      android:strokeColor="#FFFFFFFF"
-      android:strokeWidth="1.7"
-      android:strokeLineCap="round" />
-  <!-- Ring shards and cracks -->
-  <path
-      android:pathData="M10.6 2.6 L12 4.4 L13.4 2.6 M10.5 21.4 L12 19.6 L13.5 21.4 M6.4 6.4 L8.5 7.8 M17.6 6.4 L15.5 7.8 M6.4 17.4 L8.5 16 M17.6 17.4 L15.5 16"
-      android:fillColor="#00000000"
-      android:strokeColor="#FFFFFFFF"
-      android:strokeWidth="1.2"
-      android:strokeLineCap="round"
-      android:strokeLineJoin="round" />
-  <!-- Spear head -->
-  <path
-      android:pathData="M12 0.9 L14.4 5.1 L12 8.9 L9.6 5.1 Z"
-      android:fillColor="#FFFFFFFF" />
-  <!-- Spear shaft and crossguard -->
-  <path
-      android:pathData="M12 8.5 V23.1 M10 8.9 H14 M12 15.2 L10.3 13.9 M12 15.2 L13.7 13.9"
-      android:fillColor="#00000000"
-      android:strokeColor="#FFFFFFFF"
-      android:strokeWidth="1.5"
-      android:strokeLineCap="round"
-      android:strokeLineJoin="round" />
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="M12,3.4 A9,9 0 1,1 12,21.4 A9,9 0 1,1 12,3.4"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.15"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M6.9,14.6 L5.2,8.0 L8.8,10.8 L12,4.4 L15.2,10.8 L18.8,8.0 L17.1,14.6 Z M12,10.0 L13.1,11.9 L12,13.8 L10.9,11.9 Z"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="0.9"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M7.4,16.6 L16.6,16.6"
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M12,18.1 L13.15,19.2 L12,20.3 L10.85,19.2 Z"
+        android:fillColor="#FFFFFFFF" />
 </vector>
