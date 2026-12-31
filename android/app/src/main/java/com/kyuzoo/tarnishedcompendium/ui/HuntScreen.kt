@@ -8,8 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,8 +38,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,7 +60,6 @@ import com.kyuzoo.tarnishedcompendium.domain.formatNumber
 
 private data class RegionTally(val region: Region, val killed: Int, val total: Int)
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HuntScreen(
     data: CompendiumData,
@@ -103,19 +104,24 @@ fun HuntScreen(
             .mapNotNull { entry -> data.bossById[entry.key]?.let { it to entry.value } }
     }
     var confirmReset by remember { mutableStateOf(false) }
+    val compact = LocalCompactMode.current
 
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val twoColumn = maxWidth >= 720.dp
+            val twoColumn = when (state.layoutHunt) {
+                "tablet" -> true
+                "small" -> false
+                else -> maxWidth >= 720.dp
+            }
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .widthIn(max = 1120.dp)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp)
-                    .padding(top = 12.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = if (compact) 10.dp else 14.dp)
+                    .padding(top = if (compact) 8.dp else 12.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
             ) {
                 HuntHero(
                     progress = overall,
@@ -125,31 +131,36 @@ fun HuntScreen(
                     nextNeed = titleProgress.nextNeed,
                     titleFraction = titleProgress.fraction,
                     killed = killedCount,
-                    remaining = remaining
+                    remaining = remaining,
+                    compact = compact
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
                 ) {
                     HuntStatTile(
+                        iconRes = R.drawable.ic_skull,
                         label = "Slain",
                         value = killedCount.toString(),
                         valueColor = GoldHi,
                         modifier = Modifier.weight(1f)
                     )
                     HuntStatTile(
+                        iconRes = R.drawable.ic_map,
                         label = "Remaining",
                         value = remaining.toString(),
                         valueColor = Bone,
                         modifier = Modifier.weight(1f)
                     )
                     HuntStatTile(
+                        iconRes = R.drawable.ic_sword,
                         label = "Main bosses",
                         value = "$mainKilled/$mainTotal",
                         valueColor = Bone,
                         modifier = Modifier.weight(1f)
                     )
                     HuntStatTile(
+                        iconRes = R.drawable.ic_tomb,
                         label = "Deaths",
                         value = formatNumber(totalDeaths),
                         valueColor = if (totalDeaths > 0) CrimsonInk else BoneDim,
@@ -159,12 +170,12 @@ fun HuntScreen(
                 if (twoColumn) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp),
                         verticalAlignment = Alignment.Top
                     ) {
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
                         ) {
                             RegionTallyCard(
                                 base = baseRegions,
@@ -172,29 +183,33 @@ fun HuntScreen(
                                 baseKilled = baseKilled,
                                 baseTotal = baseTotal,
                                 dlcKilled = dlcKilled,
-                                dlcTotal = dlcTotal
+                                dlcTotal = dlcTotal,
+                                compact = compact
                             )
-                            TitleMilestonesCard(titleProgress.index)
+                            TitleMilestonesCard(titleProgress.index, compact = compact)
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
                         ) {
                             RunesCard(
                                 totalRunes = runes.total,
                                 knownCount = runes.knownCount,
-                                unknownCount = runes.unknownCount
+                                unknownCount = runes.unknownCount,
+                                compact = compact
                             )
                             DeathLogCard(
                                 topDeaths = topDeaths,
                                 regionNames = regionNames,
                                 totalDeaths = totalDeaths,
                                 otherDeaths = otherDeaths,
-                                onOtherDelta = { delta -> vm.bumpDeaths(HuntRules.OTHER_DEATH_ID, delta) }
+                                onOtherDelta = { delta -> vm.bumpDeaths(HuntRules.OTHER_DEATH_ID, delta) },
+                                compact = compact
                             )
                             HuntActionsCard(
                                 onViewSlain = vm::viewSlainFoes,
-                                onReset = { confirmReset = true }
+                                onReset = { confirmReset = true },
+                                compact = compact
                             )
                         }
                     }
@@ -205,24 +220,28 @@ fun HuntScreen(
                         baseKilled = baseKilled,
                         baseTotal = baseTotal,
                         dlcKilled = dlcKilled,
-                        dlcTotal = dlcTotal
+                        dlcTotal = dlcTotal,
+                        compact = compact
                     )
                     RunesCard(
                         totalRunes = runes.total,
                         knownCount = runes.knownCount,
-                        unknownCount = runes.unknownCount
+                        unknownCount = runes.unknownCount,
+                        compact = compact
                     )
                     DeathLogCard(
                         topDeaths = topDeaths,
                         regionNames = regionNames,
                         totalDeaths = totalDeaths,
                         otherDeaths = otherDeaths,
-                        onOtherDelta = { delta -> vm.bumpDeaths(HuntRules.OTHER_DEATH_ID, delta) }
+                        onOtherDelta = { delta -> vm.bumpDeaths(HuntRules.OTHER_DEATH_ID, delta) },
+                        compact = compact
                     )
-                    TitleMilestonesCard(titleProgress.index)
+                    TitleMilestonesCard(titleProgress.index, compact = compact)
                     HuntActionsCard(
                         onViewSlain = vm::viewSlainFoes,
-                        onReset = { confirmReset = true }
+                        onReset = { confirmReset = true },
+                        compact = compact
                     )
                 }
                 Text(
@@ -276,34 +295,75 @@ private fun HuntHero(
     nextNeed: Int,
     titleFraction: Float,
     killed: Int,
-    remaining: Int
+    remaining: Int,
+    compact: Boolean
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(14.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .panel(
                 shape = shape,
                 background = Brush.linearGradient(
-                    listOf(Color(0xFF2A2014), Color(0xFF1A130D), Color(0xFF120E0A))
+                    listOf(PanelTop, Umber, Panel)
                 ),
-                borderColor = Gold.copy(alpha = 0.3f)
+                borderColor = Gold.copy(alpha = 0.34f)
             )
+            .drawBehind {
+                val hair = 1.dp.toPx()
+                val center = Offset(size.width * 0.88f, size.height * 0.08f)
+                drawCircle(
+                    color = Gold.copy(alpha = 0.09f),
+                    radius = size.height * 0.92f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = Gold.copy(alpha = 0.06f),
+                    radius = size.height * 0.66f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = GoldHi.copy(alpha = 0.10f),
+                    radius = size.height * 0.40f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, GoldHi.copy(alpha = 0.72f), Color.Transparent)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(size.width, 0f),
+                    strokeWidth = hair
+                )
+            }
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(if (compact) 10.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
         ) {
-            ProgressRing(
-                progress = progress,
-                size = 88.dp,
-                strokeWidth = 5.dp,
-                label = "$percent%",
-                sublabel = "slain"
-            )
+            Box(
+                modifier = Modifier
+                    .size(if (compact) 92.dp else 104.dp)
+                    .clip(CircleShape)
+                    .background(GoldSoft.copy(alpha = 0.45f), CircleShape)
+                    .border(1.dp, GoldLine, CircleShape)
+                    .padding(if (compact) 6.dp else 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                ProgressRing(
+                    progress = progress,
+                    size = if (compact) 76.dp else 86.dp,
+                    strokeWidth = 5.dp,
+                    label = "$percent%",
+                    sublabel = "slain"
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -395,6 +455,7 @@ private fun HuntHero(
 
 @Composable
 private fun HuntStatTile(
+    iconRes: Int,
     label: String,
     value: String,
     valueColor: Color,
@@ -402,29 +463,45 @@ private fun HuntStatTile(
 ) {
     Column(
         modifier = modifier
-            .panel(shape = RoundedCornerShape(9.dp))
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .panel(shape = RoundedCornerShape(10.dp))
+            .padding(horizontal = 4.dp, vertical = 9.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        Box(
+            modifier = Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .background(GoldSoft.copy(alpha = 0.55f), CircleShape)
+                .border(1.dp, GoldLine, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = if (valueColor == BoneDim) Ash else Gold,
+                modifier = Modifier.size(12.dp)
+            )
+        }
+        Spacer(Modifier.height(4.dp))
         Text(
             text = value,
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontFamily = Cinzel,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 18.sp,
-                lineHeight = 21.sp
+                fontSize = 17.sp,
+                lineHeight = 20.sp
             ),
             color = valueColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(1.dp))
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 7.5.sp,
+                fontSize = 7.sp,
                 lineHeight = 10.sp,
-                letterSpacing = 1.sp,
+                letterSpacing = 0.9.sp,
                 fontWeight = FontWeight.SemiBold
             ),
             color = Ash,
@@ -438,18 +515,33 @@ private fun HuntStatTile(
 private fun HuntCard(
     title: String,
     modifier: Modifier = Modifier,
+    iconRes: Int? = null,
     trailing: String? = null,
+    compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
     Column(modifier = modifier.fillMaxWidth().panel(shape = shape)) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 13.dp, end = 13.dp, top = 11.dp, bottom = 9.dp),
+                .padding(
+                    start = if (compact) 10.dp else 13.dp,
+                    end = if (compact) 10.dp else 13.dp,
+                    top = if (compact) 8.dp else 11.dp,
+                    bottom = if (compact) 7.dp else 9.dp
+                ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            if (iconRes != null) {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = Gold,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
             SectionLabel(title, Modifier.weight(1f))
             if (trailing != null) {
                 Text(
@@ -470,7 +562,10 @@ private fun HuntCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 13.dp, vertical = 10.dp),
+                .padding(
+                    horizontal = if (compact) 10.dp else 13.dp,
+                    vertical = if (compact) 8.dp else 10.dp
+                ),
             content = content
         )
     }
@@ -483,11 +578,14 @@ private fun RegionTallyCard(
     baseKilled: Int,
     baseTotal: Int,
     dlcKilled: Int,
-    dlcTotal: Int
+    dlcTotal: Int,
+    compact: Boolean
 ) {
     HuntCard(
         title = "Tally by Region",
-        trailing = "Base $baseKilled/$baseTotal · DLC $dlcKilled/$dlcTotal"
+        iconRes = R.drawable.ic_map,
+        trailing = "Base $baseKilled/$baseTotal · DLC $dlcKilled/$dlcTotal",
+        compact = compact
     ) {
         Column {
             base.forEach { RegionTallyRow(it, dlc = false) }
@@ -495,16 +593,27 @@ private fun RegionTallyCard(
                 Spacer(Modifier.height(6.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
                 Spacer(Modifier.height(7.dp))
-                Text(
-                    text = "SHADOW OF THE ERDTREE",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 8.sp,
-                        lineHeight = 11.sp,
-                        letterSpacing = 1.3.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = DlcInk
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        Modifier
+                            .size(4.dp)
+                            .graphicsLayer { rotationZ = 45f }
+                            .background(CrimsonHi)
+                    )
+                    Text(
+                        text = "SHADOW OF THE ERDTREE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            lineHeight = 11.sp,
+                            letterSpacing = 1.3.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = DlcInk
+                    )
+                }
                 Spacer(Modifier.height(2.dp))
                 dlc.forEach { RegionTallyRow(it, dlc = true) }
             }
@@ -515,11 +624,19 @@ private fun RegionTallyCard(
 @Composable
 private fun RegionTallyRow(item: RegionTally, dlc: Boolean) {
     val fraction = if (item.total > 0) item.killed.toFloat() / item.total else 0f
+    val done = item.killed >= item.total
+    val accent = if (dlc) CrimsonHi else GoldHi
     Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
+            Box(
+                Modifier
+                    .size(5.dp)
+                    .graphicsLayer { rotationZ = 45f }
+                    .background(if (done) accent else if (item.killed > 0) Gold else LineSoft)
+            )
             Text(
                 text = item.region.name,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
@@ -528,6 +645,14 @@ private fun RegionTallyRow(item: RegionTally, dlc: Boolean) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
+            if (done) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = "Region cleared",
+                    tint = accent,
+                    modifier = Modifier.size(11.dp)
+                )
+            }
             Text(
                 text = "${item.killed} / ${item.total}",
                 style = MaterialTheme.typography.labelSmall.copy(
@@ -552,9 +677,15 @@ private fun RegionTallyRow(item: RegionTally, dlc: Boolean) {
 private fun RunesCard(
     totalRunes: Long,
     knownCount: Int,
-    unknownCount: Int
+    unknownCount: Int,
+    compact: Boolean
 ) {
-    HuntCard(title = "Runes earned", trailing = "$knownCount bounties") {
+    HuntCard(
+        title = "Runes earned",
+        iconRes = R.drawable.ic_hunt,
+        trailing = "$knownCount bounties",
+        compact = compact
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -581,20 +712,24 @@ private fun RunesCard(
                     color = Ash
                 )
             }
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(GoldSoft, CircleShape)
-                    .border(1.dp, GoldLine, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    painterResource(R.drawable.ic_hunt),
-                    contentDescription = null,
-                    tint = GoldHi,
-                    modifier = Modifier.size(21.dp)
-                )
+            Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .size(50.dp)
+                        .clip(CircleShape)
+                        .background(GoldSoft.copy(alpha = 0.55f), CircleShape)
+                        .border(1.dp, Gold, CircleShape)
+                        .padding(4.dp)
+                        .border(1.dp, GoldLine, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_hunt),
+                        contentDescription = null,
+                        tint = GoldHi,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
     }
@@ -606,11 +741,14 @@ private fun DeathLogCard(
     regionNames: Map<String, String>,
     totalDeaths: Int,
     otherDeaths: Int,
-    onOtherDelta: (Int) -> Unit
+    onOtherDelta: (Int) -> Unit,
+    compact: Boolean
 ) {
     HuntCard(
         title = "Death Log",
-        trailing = if (totalDeaths > 0) "${formatNumber(totalDeaths)} recorded" else "None yet"
+        iconRes = R.drawable.ic_tomb,
+        trailing = if (totalDeaths > 0) "${formatNumber(totalDeaths)} recorded" else "None yet",
+        compact = compact
     ) {
         Column {
             if (topDeaths.isEmpty()) {
@@ -764,67 +902,113 @@ private fun OtherCauseRow(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TitleMilestonesCard(currentIndex: Int) {
+private fun TitleMilestonesCard(currentIndex: Int, compact: Boolean) {
     HuntCard(
         title = "Title milestones",
-        trailing = "${currentIndex + 1} / ${HuntRules.TITLES.size} reached"
+        iconRes = R.drawable.ic_check,
+        trailing = "${currentIndex + 1} / ${HuntRules.TITLES.size} reached",
+        compact = compact
     ) {
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        Column {
             HuntRules.TITLES.forEachIndexed { index, milestone ->
                 val reached = index <= currentIndex
                 val current = index == currentIndex
-                val shape = RoundedCornerShape(6.dp)
+                val accent = when {
+                    current -> GoldHi
+                    reached -> Gold
+                    else -> AshDim
+                }
                 Row(
-                    modifier = Modifier
-                        .clip(shape)
-                        .then(
-                            when {
-                                current -> Modifier.background(GoldSoft, shape)
-                                reached -> Modifier.background(Panel, shape)
-                                else -> Modifier.background(Color.Transparent, shape)
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            when {
-                                current -> Gold
-                                reached -> GoldLine
-                                else -> LineSoft
-                            },
-                            shape
-                        )
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
-                    if (reached) {
-                        Icon(
-                            painterResource(R.drawable.ic_check),
-                            contentDescription = null,
-                            tint = if (current) GoldHi else Gold,
-                            modifier = Modifier.size(10.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(
+                            modifier = Modifier
+                                .padding(top = 2.dp)
+                                .size(if (current) 14.dp else 12.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        current -> GoldSoft
+                                        reached -> Panel
+                                        else -> Color.Transparent
+                                    },
+                                    CircleShape
+                                )
+                                .border(
+                                    1.dp,
+                                    when {
+                                        current -> GoldHi
+                                        reached -> Gold
+                                        else -> LineSoft
+                                    },
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (reached) {
+                                Icon(
+                                    painterResource(R.drawable.ic_check),
+                                    contentDescription = null,
+                                    tint = accent,
+                                    modifier = Modifier.size(if (current) 8.dp else 7.dp)
+                                )
+                            } else {
+                                Box(
+                                    Modifier
+                                        .size(3.dp)
+                                        .clip(CircleShape)
+                                        .background(AshDim)
+                                )
+                            }
+                        }
+                        if (index < HuntRules.TITLES.lastIndex) {
+                            Box(
+                                Modifier
+                                    .padding(vertical = 2.dp)
+                                    .width(1.dp)
+                                    .height(15.dp)
+                                    .background(if (index + 1 <= currentIndex) Gold.copy(alpha = 0.6f) else LineSoft)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(bottom = if (index == HuntRules.TITLES.lastIndex) 0.dp else 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = milestone.name,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 16.sp,
+                                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal
+                            ),
+                            color = when {
+                                current -> GoldHi
+                                reached -> Bone
+                                else -> Ash
+                            },
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "${milestone.percent}%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.3.sp,
+                                fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (reached) accent else AshDim,
+                            maxLines = 1
                         )
                     }
-                    Text(
-                        text = "${milestone.percent}% ${milestone.name}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 9.5.sp,
-                            lineHeight = 12.sp,
-                            letterSpacing = 0.3.sp,
-                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Medium
-                        ),
-                        color = when {
-                            current -> GoldHi
-                            reached -> BoneDim
-                            else -> AshDim
-                        },
-                        maxLines = 1
-                    )
                 }
             }
         }
@@ -834,9 +1018,10 @@ private fun TitleMilestonesCard(currentIndex: Int) {
 @Composable
 private fun HuntActionsCard(
     onViewSlain: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
+    compact: Boolean
 ) {
-    HuntCard(title = "Hunt Ledger") {
+    HuntCard(title = "Hunt Ledger", iconRes = R.drawable.ic_armory, compact = compact) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)

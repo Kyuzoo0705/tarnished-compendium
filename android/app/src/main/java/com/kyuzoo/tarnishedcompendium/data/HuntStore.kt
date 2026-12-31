@@ -99,6 +99,27 @@ class HuntStore(context: Context) {
         prefs.edit().putBoolean(KEY_DEATH_ALERTS, value).apply()
     }
 
+
+    fun loadThemeMode(): String = prefs.getString(KEY_THEME_MODE, "dark") ?: "dark"
+    fun saveThemeMode(value: String) {
+        prefs.edit().putString(KEY_THEME_MODE, value).apply()
+    }
+
+    fun loadUiScale(): Int = prefs.getInt(KEY_UI_SCALE, 100)
+    fun saveUiScale(value: Int) {
+        prefs.edit().putInt(KEY_UI_SCALE, value).apply()
+    }
+
+    fun loadDensity(): String = prefs.getString(KEY_DENSITY, "comfortable") ?: "comfortable"
+    fun saveDensity(value: String) {
+        prefs.edit().putString(KEY_DENSITY, value).apply()
+    }
+
+    fun loadScreenLayout(screen: String): String = prefs.getString("layout_${screen}_v1", "auto") ?: "auto"
+    fun saveScreenLayout(screen: String, value: String) {
+        prefs.edit().putString("layout_${screen}_v1", value).apply()
+    }
+
     private companion object {
         const val KEY_KILLED = "killed_v1"
         const val KEY_DEATHS = "deaths_v1"
@@ -114,5 +135,8 @@ class HuntStore(context: Context) {
         const val KEY_START_TAB = "start_tab_v1"
         const val KEY_KEEP_AWAKE = "keep_awake_v1"
         const val KEY_DEATH_ALERTS = "death_alerts_v1"
+        const val KEY_THEME_MODE = "theme_mode_v1"
+        const val KEY_UI_SCALE = "ui_scale_v1"
+        const val KEY_DENSITY = "density_v1"
     }
 }

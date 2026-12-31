@@ -69,8 +69,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
@@ -387,8 +389,8 @@ private fun SlainBanner(
                 )
                 .panel(
                     shape = RoundedCornerShape(12.dp),
-                    background = Brush.verticalGradient(listOf(Color(0xF71E1710), Color(0xF5120E0A))),
-                    borderColor = Gold.copy(alpha = 0.55f)
+                    background = Brush.verticalGradient(listOf(Color(0xF7250F0D), Color(0xF5130807))),
+                    borderColor = CrimsonHi.copy(alpha = 0.6f)
                 )
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -400,16 +402,16 @@ private fun SlainBanner(
                     .size(40.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.verticalGradient(listOf(Color(0xFF3A2A12), Color(0xFF1B1309))),
+                        Brush.verticalGradient(listOf(Color(0xFF4A1714), Color(0xFF1C0A09))),
                         CircleShape
                     )
-                    .border(1.dp, Gold.copy(alpha = 0.65f), CircleShape),
+                    .border(1.dp, CrimsonHi.copy(alpha = 0.7f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painterResource(R.drawable.ic_skull),
+                    painterResource(R.drawable.ic_dmg_slash),
                     contentDescription = null,
-                    tint = GoldHi,
+                    tint = Color(0xFFFFE2DC),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -424,7 +426,7 @@ private fun SlainBanner(
                         letterSpacing = 1.7.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = Gold,
+                    color = CrimsonHi,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -438,7 +440,11 @@ private fun SlainBanner(
                     ),
                     color = Bone,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.slainSlash(
+                        progress = bannerSlash(progress.value),
+                        visible = true
+                    )
                 )
             }
             if (runes != null) {
@@ -474,6 +480,8 @@ private fun bannerAlpha(t: Float): Float = when {
     t <= 0.78f -> 1f
     else -> (1f - (t - 0.78f) / 0.22f).coerceIn(0f, 1f)
 }
+
+private fun bannerSlash(t: Float): Float = ((t - 0.18f) / 0.54f).coerceIn(0f, 1f)
 
 @Composable
 private fun DeathFlourish(
@@ -685,7 +693,8 @@ private fun LoadedApp(
 
     CompositionLocalProvider(
         LocalMotionEnabled provides state.animations,
-        LocalHapticsEnabled provides state.haptics
+        LocalHapticsEnabled provides state.haptics,
+        LocalCompactMode provides (state.density == "compact")
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -726,7 +735,7 @@ private fun LoadedApp(
                             }
                         }
                     }
-                    NavStyle.Pill, NavStyle.Dock -> {
+                    NavStyle.Pill, NavStyle.Dock, NavStyle.Crown, NavStyle.Arc -> {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -739,8 +748,14 @@ private fun LoadedApp(
                                 onSettings = vm::openSettings
                             )
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                val contentModifier = if (state.navStyle == NavStyle.Pill) {
-                                    Modifier.fillMaxSize().padding(bottom = 92.dp).navigationBarsPadding()
+                                val bottomInset = when (state.navStyle) {
+                                    NavStyle.Pill -> 92.dp
+                                    NavStyle.Crown -> 96.dp
+                                    NavStyle.Arc -> 96.dp
+                                    else -> 0.dp
+                                }
+                                val contentModifier = if (bottomInset > 0.dp) {
+                                    Modifier.fillMaxSize().padding(bottom = bottomInset).navigationBarsPadding()
                                 } else {
                                     Modifier.fillMaxSize()
                                 }
@@ -751,20 +766,33 @@ private fun LoadedApp(
                                     dualPane = dualPane,
                                     modifier = contentModifier
                                 )
-                                if (state.navStyle == NavStyle.Pill) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.BottomCenter)
-                                            .fillMaxWidth()
-                                            .background(FadeBottom)
-                                            .navigationBarsPadding()
-                                            .height(92.dp)
-                                    )
-                                    GlassPill(
+                                when (state.navStyle) {
+                                    NavStyle.Pill -> {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.BottomCenter)
+                                                .fillMaxWidth()
+                                                .background(FadeBottom)
+                                                .navigationBarsPadding()
+                                                .height(92.dp)
+                                        )
+                                        GlassPill(
+                                            current = state.tab,
+                                            onSelect = onSelectTab,
+                                            modifier = Modifier.align(Alignment.BottomCenter)
+                                        )
+                                    }
+                                    NavStyle.Crown -> CrownBar(
                                         current = state.tab,
                                         onSelect = onSelectTab,
                                         modifier = Modifier.align(Alignment.BottomCenter)
                                     )
+                                    NavStyle.Arc -> ArcBar(
+                                        current = state.tab,
+                                        onSelect = onSelectTab,
+                                        modifier = Modifier.align(Alignment.BottomCenter)
+                                    )
+                                    else -> Unit
                                 }
                             }
                             if (state.navStyle == NavStyle.Dock) {
@@ -779,6 +807,8 @@ private fun LoadedApp(
                 NavStyle.Pill -> 92.dp
                 NavStyle.Dock -> 82.dp
                 NavStyle.Rail -> 16.dp
+                NavStyle.Crown -> 102.dp
+                NavStyle.Arc -> 102.dp
             }
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -902,7 +932,7 @@ private fun LoadedApp(
 @Composable
 private fun AppTopBar(tab: AppTab, killed: Int, total: Int, onSettings: () -> Unit) {
     val progress = if (total > 0) killed.toFloat() / total else 0f
-    Column(modifier = Modifier.fillMaxWidth().background(Color(0xF50C0907))) {
+    Column(modifier = Modifier.fillMaxWidth().background(Ink.copy(alpha = 0.96f))) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1011,6 +1041,12 @@ private fun TabContent(
     }
 }
 
+private fun resolveDualPane(override: String, auto: Boolean): Boolean = when (override) {
+    "tablet" -> true
+    "small" -> false
+    else -> auto
+}
+
 @Composable
 private fun TabBody(
     data: CompendiumData,
@@ -1021,9 +1057,15 @@ private fun TabBody(
     modifier: Modifier
 ) {
     when (tab) {
-        AppTab.Foes -> FoesScreen(data, state, vm, dualPane, modifier)
-        AppTab.Atlas -> AtlasScreen(data, state, vm, dualPane, modifier)
-        AppTab.Armory -> ArmoryScreen(data, state, vm, dualPane, modifier)
+        AppTab.Foes -> FoesScreen(
+            data, state, vm, resolveDualPane(state.layoutFoes, dualPane), modifier
+        )
+        AppTab.Atlas -> AtlasScreen(
+            data, state, vm, resolveDualPane(state.layoutAtlas, dualPane), modifier
+        )
+        AppTab.Armory -> ArmoryScreen(
+            data, state, vm, resolveDualPane(state.layoutArmory, dualPane), modifier
+        )
         AppTab.Hunt -> HuntScreen(data, state, vm, modifier)
     }
 }
@@ -1152,7 +1194,7 @@ private fun Rail(
             modifier = Modifier
                 .width(railWidth)
                 .fillMaxHeight()
-                .background(Color(0xFF0C0907))
+                .background(Ink)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(vertical = 14.dp, horizontal = 6.dp),
@@ -1254,12 +1296,238 @@ private fun Rail(
 }
 
 @Composable
+private fun CrownBar(
+    current: AppTab,
+    onSelect: (AppTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val motion = LocalMotionEnabled.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(FadeBottom)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth().height(96.dp),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(Ink.copy(alpha = 0.97f))
+                    .drawBehind {
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                listOf(Color.Transparent, Gold.copy(alpha = 0.55f), Color.Transparent)
+                            ),
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                    },
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AppTab.entries.forEachIndexed { index, tab ->
+                    if (index == 2) Spacer(Modifier.width(66.dp))
+                    val isSelected = tab == current
+                    val tint by animateColorAsState(
+                        targetValue = if (isSelected) GoldHi else Ash,
+                        animationSpec = tween(if (motion) 200 else 0),
+                        label = "crownTint"
+                    )
+                    val scale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.12f else 1f,
+                        animationSpec = if (motion) spring(dampingRatio = 0.55f, stiffness = 380f) else tween(0),
+                        label = "crownScale"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Tab
+                            }
+                            .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(
+                                painter = painterResource(tabIcon(tab)),
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = tab.label.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 8.sp,
+                                    letterSpacing = 1.1.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 4.dp)
+                    .size(56.dp)
+                    .shadow(12.dp, CircleShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                    .clip(CircleShape)
+                    .background(GoldGrad, CircleShape)
+                    .border(2.dp, GoldHi.copy(alpha = 0.85f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_brand),
+                    contentDescription = "Rune crown crest",
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(34.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArcBar(
+    current: AppTab,
+    onSelect: (AppTab) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val motion = LocalMotionEnabled.current
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(FadeBottom)
+            .navigationBarsPadding(),
+        contentAlignment = Alignment.BottomCenter
+    ) {
+        Box(modifier = Modifier.fillMaxWidth().height(96.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        val stroke = 1.5.dp.toPx()
+                        drawArc(
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    Color.Transparent,
+                                    Gold.copy(alpha = 0.65f),
+                                    GoldHi.copy(alpha = 0.7f),
+                                    Gold.copy(alpha = 0.65f),
+                                    Color.Transparent
+                                )
+                            ),
+                            startAngle = 200f,
+                            sweepAngle = 140f,
+                            useCenter = false,
+                            topLeft = Offset(-size.width * 0.06f, size.height * 0.38f),
+                            size = Size(size.width * 1.12f, size.height * 1.55f),
+                            style = Stroke(width = stroke)
+                        )
+                        drawArc(
+                            color = GoldHi.copy(alpha = 0.3f),
+                            startAngle = 214f,
+                            sweepAngle = 112f,
+                            useCenter = false,
+                            topLeft = Offset(-size.width * 0.06f, size.height * 0.46f),
+                            size = Size(size.width * 1.12f, size.height * 1.5f),
+                            style = Stroke(width = stroke * 0.6f)
+                        )
+                    }
+            )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                AppTab.entries.forEach { tab ->
+                    val isSelected = tab == current
+                    val lift by animateDpAsState(
+                        targetValue = if (isSelected) (-14).dp else 0.dp,
+                        animationSpec = if (motion) spring(dampingRatio = 0.62f, stiffness = 380f) else tween(0),
+                        label = "arcLift"
+                    )
+                    val tint by animateColorAsState(
+                        targetValue = if (isSelected) GoldHi else Ash,
+                        animationSpec = tween(if (motion) 220 else 0),
+                        label = "arcTint"
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .offset(y = lift)
+                            .semantics {
+                                selected = isSelected
+                                role = Role.Tab
+                            }
+                            .clickable(onClickLabel = "Open ${tab.label}") { onSelect(tab) }
+                            .padding(bottom = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier
+                                            .background(GoldGradSoft, CircleShape)
+                                            .border(1.dp, Gold, CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(tabIcon(tab)),
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = tab.label.uppercase(),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 8.sp,
+                                letterSpacing = 1.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = tint,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DockBar(current: AppTab, onSelect: (AppTab) -> Unit) {
     val motion = LocalMotionEnabled.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF0C0907))
+            .background(Ink)
             .navigationBarsPadding()
     ) {
         Box(

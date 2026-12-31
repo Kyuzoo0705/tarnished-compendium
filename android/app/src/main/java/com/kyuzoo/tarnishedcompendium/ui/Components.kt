@@ -4,7 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -13,6 +15,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,6 +39,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -56,14 +60,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -80,6 +88,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.data.GearItem
 import com.kyuzoo.tarnishedcompendium.domain.HuntRules
@@ -145,7 +155,7 @@ fun AssetImage(
             )
         } else {
             Icon(
-                painter = painterResource(R.drawable.ic_hunt),
+                painter = painterResource(R.drawable.ic_brand),
                 contentDescription = null,
                 tint = GoldLine,
                 modifier = Modifier.size(24.dp).align(Alignment.Center)
@@ -160,16 +170,70 @@ fun BrandMark(size: Dp = 34.dp) {
         modifier = Modifier
             .size(size)
             .clip(CircleShape)
-            .background(GoldSoft, CircleShape)
+            .background(
+                Brush.radialGradient(listOf(GoldSoft, Ink.copy(alpha = 0.9f))),
+                CircleShape
+            )
             .border(1.dp, GoldLine, CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_hunt),
-            contentDescription = null,
+            painter = painterResource(R.drawable.ic_brand),
+            contentDescription = "Tarnished Compendium crest",
             tint = GoldHi,
-            modifier = Modifier.size(size * 0.54f)
+            modifier = Modifier.size(size * 0.68f)
         )
+    }
+}
+
+@Composable
+fun rememberSlainSlash(killed: Boolean, motion: Boolean): Float {
+    val slash = remember { Animatable(if (killed) 1f else 0f) }
+    var last by remember { mutableStateOf(killed) }
+    LaunchedEffect(killed, motion) {
+        if (last != killed) {
+            last = killed
+            if (killed) {
+                if (motion) {
+                    slash.snapTo(0f)
+                    slash.animateTo(1f, tween(680, easing = LinearEasing))
+                } else {
+                    slash.snapTo(1f)
+                }
+            } else {
+                slash.snapTo(0f)
+            }
+        }
+    }
+    return slash.value
+}
+
+/** Blood-red slash that cuts across a slain boss name, then leaves a thin scar. */
+fun Modifier.slainSlash(
+    progress: Float,
+    visible: Boolean = true,
+    permanent: Boolean = true
+): Modifier = if (!visible) this else drawBehind {
+    val p = progress.coerceIn(0f, 1f)
+    val w = size.width
+    val h = size.height
+    val start = Offset(w * 0.02f, h * 0.78f)
+    val end = Offset(w * 0.98f, h * 0.22f)
+    if (permanent && p >= 0.995f) {
+        drawLine(CrimsonHi.copy(alpha = 0.62f), start, end, strokeWidth = 1.8.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(Color(0xFFFFE3DD).copy(alpha = 0.35f), start, end, strokeWidth = 0.8.dp.toPx(), cap = StrokeCap.Round)
+    }
+    val sweep = ((p - 0.12f) / 0.5f).coerceIn(0f, 1f)
+    if (sweep > 0f && sweep < 1f) {
+        val cur = Offset(
+            start.x + (end.x - start.x) * sweep,
+            start.y + (end.y - start.y) * sweep
+        )
+        drawLine(Crimson.copy(alpha = 0.50f), start, cur, strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(CrimsonHi.copy(alpha = 0.95f), start, cur, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+        drawLine(Color(0xFFFFF0EB), start, cur, strokeWidth = 0.9.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(CrimsonHi.copy(alpha = 0.45f), radius = 5.5.dp.toPx(), center = cur)
+        drawCircle(Color(0xFFFFEDE7), radius = 2.6.dp.toPx(), center = cur)
     }
 }
 
@@ -493,7 +557,7 @@ fun <T> DropdownChoice(
                 .padding(horizontal = 6.dp),
             offset = DpOffset(0.dp, 4.dp),
             shape = RoundedCornerShape(7.dp),
-            containerColor = Color(0xFF17120D),
+            containerColor = Panel,
             tonalElevation = 0.dp,
             shadowElevation = 16.dp,
             border = BorderStroke(1.dp, GoldLine)
@@ -612,27 +676,38 @@ fun <T> PaginationBar(
     val numbers = remember(current, totalPages) {
         if (totalPages <= 1) emptyList() else HuntRules.pagerNumbers(current, totalPages)
     }
-    val pillShape = RoundedCornerShape(32.dp)
+    val shape = RoundedCornerShape(16.dp)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
-                .shadow(20.dp, pillShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
-                .clip(pillShape)
-                .background(GlassFill, pillShape)
-                .border(1.dp, GlassEdge, pillShape)
+                .shadow(12.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(PanelTop, Panel)), shape)
+                .border(1.dp, Gold.copy(alpha = 0.32f), shape)
         ) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth(0.55f)
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color.Transparent, GoldHi.copy(alpha = 0.75f), Color.Transparent)
+                        )
+                    )
+            )
             if (numbers.isEmpty()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp)
+                        .heightIn(min = 60.dp)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
@@ -650,17 +725,17 @@ fun <T> PaginationBar(
                         color = BoneDim,
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(role = Role.Button) { showSheet = true }
                             .padding(horizontal = 10.dp, vertical = 14.dp)
                     )
                 }
             } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)) {
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)) {
                     val available = (maxWidth - 16.dp - 96.dp).coerceAtLeast(0.dp)
                     val slotWidth = (available / numbers.size.toFloat()).coerceIn(28.dp, 38.dp)
                     Row(
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center
                     ) {
@@ -685,7 +760,7 @@ fun <T> PaginationBar(
                                 }
                             } else {
                                 val isCurrent = n == current
-                                val cellShape = RoundedCornerShape(8.dp)
+                                val cellShape = RoundedCornerShape(9.dp)
                                 Box(
                                     modifier = Modifier
                                         .width(slotWidth)
@@ -704,29 +779,24 @@ fun <T> PaginationBar(
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(31.dp)
-                                            .clip(cellShape)
-                                            .then(
-                                                if (isCurrent) Modifier.background(GoldGrad, cellShape) else Modifier
-                                            )
-                                            .border(
-                                                1.dp,
-                                                if (isCurrent) GoldHi else Color.Transparent,
-                                                cellShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = n.toString(),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
-                                            ),
-                                            color = if (isCurrent) GoldInk else BoneDim,
-                                            maxLines = 1
+                                    if (isCurrent) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(36.dp)
+                                                .clip(cellShape)
+                                                .background(GoldGradSoft, cellShape)
+                                                .border(1.dp, Gold, cellShape)
                                         )
                                     }
+                                    Text(
+                                        text = n.toString(),
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isCurrent) GoldHi else BoneDim,
+                                        maxLines = 1
+                                    )
                                 }
                             }
                         }
@@ -742,62 +812,219 @@ fun <T> PaginationBar(
         }
     }
     if (showSheet) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showSheet = false },
-            containerColor = Umber,
-            shape = RoundedCornerShape(12.dp),
-            titleContentColor = Bone,
-            textContentColor = BoneDim,
-            title = { Text("Pages & rows", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Column {
-                    Text(
-                        text = "Page ${page.page} of $totalPages",
-                        style = MaterialTheme.typography.bodyMedium
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0x99000000))
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showSheet = false }
                     )
-                    Spacer(Modifier.height(10.dp))
-                    SectionLabel("Jump to page", color = Ash)
-                    Spacer(Modifier.height(2.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        val pages = if (page.totalPages <= 24) {
-                            (1..page.totalPages).toList()
-                        } else {
-                            HuntRules.pagerNumbers(page.page, page.totalPages).filterNotNull()
+                    .padding(horizontal = 22.dp, vertical = 28.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val modalShape = RoundedCornerShape(18.dp)
+                Column(
+                    modifier = Modifier
+                        .widthIn(max = 430.dp)
+                        .fillMaxWidth()
+                        .shadow(24.dp, modalShape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                        .panel(
+                            shape = modalShape,
+                            background = Brush.verticalGradient(listOf(PanelTop, Panel)),
+                            borderColor = Gold.copy(alpha = 0.45f)
+                        )
+                        .pointerInput(Unit) { detectTapGestures { } }
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color.Transparent, GoldHi, Gold, Color.Transparent)
+                                )
+                            )
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(GoldGradSoft, CircleShape)
+                                .border(1.dp, GoldLine, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_view_grid),
+                                contentDescription = null,
+                                tint = GoldHi,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                        pages.forEach { n ->
-                            ChoiceChip(
-                                label = n.toString(),
-                                selected = n == page.page,
-                                onClick = {
-                                    onPage(n)
-                                    showSheet = false
-                                }
+                        Column(Modifier.weight(1f)) {
+                            Text("Pages & rows", style = MaterialTheme.typography.titleLarge, color = Bone)
+                            Text(
+                                text = "Page $current of $totalPages · ${page.pageSize} per page",
+                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                                color = Ash
+                            )
+                        }
+                        IconButton(
+                            onClick = { showSheet = false },
+                            modifier = Modifier.size(48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_x),
+                                contentDescription = "Close page picker",
+                                tint = BoneDim,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    SectionLabel("Rows per page", color = Ash)
-                    Spacer(Modifier.height(2.dp))
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        HuntRules.PAGE_SIZE_OPTIONS.forEach { size ->
-                            ChoiceChip(
-                                label = size.toString(),
-                                selected = size == page.pageSize,
-                                onClick = {
-                                    onPageSize(size)
-                                    showSheet = false
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 430.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "CURRENT PAGE",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        letterSpacing = 1.4.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = Ash
+                                )
+                                Row(verticalAlignment = Alignment.Bottom) {
+                                    Text(
+                                        text = current.toString(),
+                                        style = MaterialTheme.typography.displaySmall.copy(
+                                            fontSize = 34.sp,
+                                            lineHeight = 38.sp
+                                        ),
+                                        color = GoldHi
+                                    )
+                                    Text(
+                                        text = " / $totalPages",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Ash,
+                                        modifier = Modifier.padding(bottom = 5.dp)
+                                    )
                                 }
+                            }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    text = "ENTRIES",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 8.5.sp,
+                                        letterSpacing = 1.4.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = Ash
+                                )
+                                Text(
+                                    text = "${page.totalItems} total",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Bone
+                                )
+                                Spacer(Modifier.height(5.dp))
+                                ProgressBar(
+                                    progress = current.toFloat() / totalPages,
+                                    height = 4.dp
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        SectionLabel("Jump to page", color = Ash)
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val pages = (1..totalPages).toList()
+                            pages.forEach { n ->
+                                ChoiceChip(
+                                    label = n.toString(),
+                                    selected = n == current,
+                                    onClick = {
+                                        onPage(n)
+                                        showSheet = false
+                                    }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        SectionLabel("Rows per page", color = Ash)
+                        Spacer(Modifier.height(4.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            HuntRules.PAGE_SIZE_OPTIONS.forEach { size ->
+                                ChoiceChip(
+                                    label = "$size rows",
+                                    selected = size == page.pageSize,
+                                    onClick = {
+                                        onPageSize(size)
+                                        showSheet = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (page.totalItems == 1) "1 entry indexed" else "${page.totalItems} entries indexed",
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
+                            color = Ash,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val doneShape = RoundedCornerShape(8.dp)
+                        Box(
+                            modifier = Modifier
+                                .clip(doneShape)
+                                .background(GoldGrad, doneShape)
+                                .clickable(role = Role.Button, onClick = { showSheet = false })
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "Done",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = GoldInk
                             )
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSheet = false }) {
-                    Text("Done", color = GoldHi, fontWeight = FontWeight.SemiBold)
                 }
             }
-        )
+        }
     }
 }
 
@@ -1119,6 +1346,7 @@ fun DeathsStepper(
 
 fun gearGlyphRes(item: GearItem): Int = when (item.kind) {
     "shields" -> R.drawable.ic_shield
+    "talismans" -> R.drawable.ic_talisman
     "armors" -> when (item.category) {
         "Helm" -> R.drawable.ic_helm
         "Chest Armor" -> R.drawable.ic_chest

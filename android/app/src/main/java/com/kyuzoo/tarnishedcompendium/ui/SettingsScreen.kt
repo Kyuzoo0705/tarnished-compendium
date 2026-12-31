@@ -71,6 +71,7 @@ import com.kyuzoo.tarnishedcompendium.AppTab
 import com.kyuzoo.tarnishedcompendium.CompendiumViewModel
 import com.kyuzoo.tarnishedcompendium.NavStyle
 import com.kyuzoo.tarnishedcompendium.R
+import com.kyuzoo.tarnishedcompendium.ThemeMode
 import com.kyuzoo.tarnishedcompendium.UiState
 import com.kyuzoo.tarnishedcompendium.data.CompendiumData
 import com.kyuzoo.tarnishedcompendium.data.ProgressBackup
@@ -193,20 +194,24 @@ fun SettingsOverlay(
             // ---- Navigation ----
             SectionLabel("Navigation")
             Spacer(Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                NavStyle.entries.forEach { style ->
-                    NavStyleCard(
-                        style = style,
-                        selected = state.navStyle == style,
-                        onClick = {
-                            tick()
-                            vm.setNavStyle(style)
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
+            NavStyle.entries.toList().chunked(3).forEachIndexed { rowIndex, row ->
+                if (rowIndex > 0) Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    row.forEach { style ->
+                        NavStyleCard(
+                            style = style,
+                            selected = state.navStyle == style,
+                            onClick = {
+                                tick()
+                                vm.setNavStyle(style)
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -234,13 +239,144 @@ fun SettingsOverlay(
                 }
             }
 
+            // ---- Appearance ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Appearance")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(
+                        text = "Theme",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        color = Bone
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Dark keeps the night vigil; Light uses parchment tones; Adaptive follows your phone.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ThemeMode.entries.forEach { mode ->
+                            ChoiceChip(
+                                label = mode.label,
+                                selected = state.themeMode == mode,
+                                onClick = {
+                                    tick()
+                                    vm.setThemeMode(mode)
+                                }
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Interface density",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        color = Bone
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Comfortable leaves breathing room; Compact tightens padding and spacing.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("comfortable" to "Comfortable", "compact" to "Compact").forEach { (value, label) ->
+                            ChoiceChip(
+                                label = label,
+                                selected = state.density == value,
+                                onClick = {
+                                    tick()
+                                    vm.setDensity(value)
+                                }
+                            )
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "UI scale",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        color = Bone
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Preset magnification for text, icons and spacing.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ProgressBackup.UI_SCALES.forEach { scale ->
+                            ChoiceChip(
+                                label = "$scale%",
+                                selected = state.uiScale == scale,
+                                onClick = {
+                                    tick()
+                                    vm.setUiScale(scale)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ---- Screen layouts ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Screen layouts")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Auto follows your device width. Tablet forces the split or wide layout; Small forces single-pane lists with overlays.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                color = Ash
+            )
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+                    val screens = listOf(
+                        Triple("foes", "Foes", state.layoutFoes),
+                        Triple("atlas", "Atlas", state.layoutAtlas),
+                        Triple("armory", "Armory", state.layoutArmory),
+                        Triple("hunt", "Hunt", state.layoutHunt)
+                    )
+                    screens.forEachIndexed { index, (key, label, current) ->
+                        if (index > 0) {
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                        }
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+                                color = Bone
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf("auto" to "Auto", "tablet" to "Tablet", "small" to "Small").forEach { (value, optionLabel) ->
+                                    ChoiceChip(
+                                        label = optionLabel,
+                                        selected = current == value,
+                                        onClick = {
+                                            tick()
+                                            vm.setScreenLayout(key, value)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // ---- Wallpaper ----
             Spacer(Modifier.height(16.dp))
             SectionLabel("Wallpaper")
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "Choose the backdrop behind the compendium or pick a photo from your phone. " +
-                    "Panels stay dark so text remains readable.",
+                    "Panels adapt to the active theme so text remains readable.",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
                 color = Ash
             )
@@ -916,6 +1052,64 @@ private fun NavStyleCard(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         repeat(3) {
                             Box(Modifier.size(3.dp).clip(CircleShape).background(Ink))
+                        }
+                    }
+                }
+                NavStyle.Crown -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(13.dp)
+                            .background(Gold.copy(alpha = if (selected) 0.9f else 0.55f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        NavDots(color = Ink)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 4.dp)
+                            .size(20.dp)
+                            .clip(CircleShape)
+                            .background(Gold)
+                            .border(1.dp, GoldHi, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_brand),
+                            contentDescription = null,
+                            tint = Ink,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+                NavStyle.Arc -> {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 8.dp)
+                            .fillMaxWidth(0.72f)
+                            .height(1.5.dp)
+                            .background(Gold.copy(alpha = if (selected) 0.9f else 0.55f))
+                    )
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 5.dp)
+                            .fillMaxWidth(0.72f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom
+                    ) {
+                        repeat(4) { index ->
+                            val active = index == 0
+                            Box(
+                                modifier = Modifier
+                                    .padding(bottom = if (active) 4.dp else 0.dp)
+                                    .size(if (active) 7.dp else 4.dp)
+                                    .clip(CircleShape)
+                                    .background(Gold.copy(alpha = if (active) 1f else 0.55f))
+                            )
                         }
                     }
                 }

@@ -99,6 +99,8 @@ fun BossCard(
     val bounce = remember { Animatable(1f) }
     val stamp = remember { Animatable(if (killed) 1f else 0f) }
     val fx = remember { Animatable(1f) }
+    val slash = rememberSlainSlash(killed, motion)
+    val compact = LocalCompactMode.current
     var lastKilled by remember { mutableStateOf(killed) }
     LaunchedEffect(killed) {
         if (lastKilled != killed) {
@@ -132,8 +134,8 @@ fun BossCard(
     val killTone = killMix.coerceIn(0f, 1f)
     val cardBrush = Brush.verticalGradient(
         listOf(
-            lerp(PanelTop, Color(0xFF181311), killTone),
-            lerp(Panel, Color(0xFF100D0A), killTone)
+            lerp(PanelTop, CrimsonSoft, killTone * 0.9f),
+            lerp(Panel, CrimsonSoft, killTone * 0.7f)
         )
     )
     Box(
@@ -154,9 +156,9 @@ fun BossCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .clickable(onClickLabel = "Open dossier", onClick = onOpen)
-                .padding(8.dp),
+                .padding(if (compact) 6.dp else 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp)
         ) {
             val thumbShape = RoundedCornerShape(5.dp)
             Box(
@@ -204,7 +206,9 @@ fun BossCard(
                         color = titleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .slainSlash(progress = slash, visible = killed)
                     )
                     if (killed) {
                         SlainStamp(progress = { stamp.value })
@@ -321,15 +325,14 @@ fun BossCard(
                                 scaleY = bounce.value
                             }
                             .clip(CircleShape)
-                            .background(Panel, CircleShape)
-                            .background(GoldGrad, CircleShape, alpha = killMix)
-                            .border(1.dp, lerp(GoldLine, GoldHi, killMix), CircleShape),
+                            .background(if (killed) CrimsonGrad else CardBrush, CircleShape)
+                            .border(1.dp, lerp(GoldLine, CrimsonHi, killMix), CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                            painterResource(if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword),
                             contentDescription = null,
-                            tint = lerp(Ash, GoldInk, killMix),
+                            tint = lerp(Ash, Color(0xFFFFE6E0), killMix),
                             modifier = Modifier.size(15.dp)
                         )
                     }
@@ -500,11 +503,11 @@ private fun SlainStamp(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(4.dp)
-                .graphicsLayer { rotationZ = 45f }
-                .background(CrimsonHi)
+        Icon(
+            painter = painterResource(R.drawable.ic_dmg_slash),
+            contentDescription = null,
+            tint = CrimsonHi,
+            modifier = Modifier.size(10.dp)
         )
         Text(
             text = "SLAIN",

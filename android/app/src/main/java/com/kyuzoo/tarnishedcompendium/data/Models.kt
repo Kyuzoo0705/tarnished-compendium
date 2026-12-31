@@ -103,11 +103,13 @@ data class Armory(
     val weapons: List<GearItem>,
     val shields: List<GearItem>,
     val armors: List<GearItem>,
-    val orders: Map<String, List<String>>
+    val talismans: List<GearItem> = emptyList(),
+    val orders: Map<String, List<String>> = emptyMap()
 ) {
     fun items(kind: String): List<GearItem> = when (kind) {
         "shields" -> shields
         "armors" -> armors
+        "talismans" -> talismans
         else -> weapons
     }
 
@@ -126,7 +128,7 @@ data class CompendiumData(
     val regionById: Map<String, Region> by lazy { regions.associateBy { it.id } }
     val tabById: Map<Int, MapTab> by lazy { tabs.associateBy { it.id } }
     val gearById: Map<String, GearItem> by lazy {
-        (armory.weapons + armory.shields + armory.armors).associateBy { it.id }
+        (armory.weapons + armory.shields + armory.armors + armory.talismans).associateBy { it.id }
     }
 }
 

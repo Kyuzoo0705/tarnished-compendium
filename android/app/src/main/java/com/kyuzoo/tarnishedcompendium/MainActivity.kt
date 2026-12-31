@@ -7,6 +7,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.kyuzoo.tarnishedcompendium.ui.AppRoot
 import com.kyuzoo.tarnishedcompendium.ui.CompendiumTheme
 
@@ -20,8 +26,35 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            CompendiumTheme {
-                AppRoot(viewModel)
+            val state = viewModel.ui.value
+            val dark = when (state.themeMode) {
+                ThemeMode.Light -> false
+                ThemeMode.Adaptive -> isSystemInDarkTheme()
+                ThemeMode.Dark -> true
+            }
+            LaunchedEffect(dark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (dark) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (dark) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    }
+                )
+            }
+            val baseDensity = LocalDensity.current
+            val scaledDensity = remember(baseDensity.density, baseDensity.fontScale, state.uiScale) {
+                val factor = state.uiScale / 100f
+                Density(baseDensity.density * factor, baseDensity.fontScale * factor)
+            }
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                CompendiumTheme(themeMode = state.themeMode.name.lowercase()) {
+                    AppRoot(viewModel)
+                }
             }
         }
     }

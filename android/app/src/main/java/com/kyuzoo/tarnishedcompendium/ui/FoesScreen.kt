@@ -46,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -176,6 +177,7 @@ private fun FoesListPane(
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val motion = LocalMotionEnabled.current
+    val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
         state.foesStatus != "all" || state.foesArea != 0 ||
@@ -387,8 +389,8 @@ private fun FoesListPane(
                 "list" -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 3.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(page.items, key = { it.id }) { boss ->
@@ -410,9 +412,12 @@ private fun FoesListPane(
                     columns = GridCells.Fixed(2),
                     state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                 ) {
                     gridItems(page.items, key = { it.id }) { boss ->
                         BossGalleryTile(
@@ -431,8 +436,8 @@ private fun FoesListPane(
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 3.dp else 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(page.items, key = { it.id }) { boss ->
@@ -484,6 +489,7 @@ private fun BossListRow(
     val shape = RoundedCornerShape(8.dp)
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
+    val slash = rememberSlainSlash(killed, LocalMotionEnabled.current)
     val toggle: () -> Unit = {
         if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         onToggleKilled()
@@ -526,7 +532,9 @@ private fun BossListRow(
                     color = if (killed) BoneDim else Bone,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .slainSlash(progress = slash, visible = killed)
                 )
                 if (killed) {
                     TagBadge(
@@ -596,14 +604,14 @@ private fun BossListRow(
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(if (killed) Gold else Panel, CircleShape)
-                    .border(1.dp, if (killed) GoldHi else GoldLine, CircleShape),
+                    .background(if (killed) CrimsonGrad else CardBrush, CircleShape)
+                    .border(1.dp, if (killed) CrimsonHi else GoldLine, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                    painterResource(if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword),
                     contentDescription = null,
-                    tint = if (killed) GoldInk else Ash,
+                    tint = if (killed) Color(0xFFFFE6E0) else Ash,
                     modifier = Modifier.size(14.dp)
                 )
             }
@@ -624,6 +632,7 @@ private fun BossGalleryTile(
 ) {
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
+    val slash = rememberSlainSlash(killed, LocalMotionEnabled.current)
     val toggle: () -> Unit = {
         if (hapticsOn) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         onToggleKilled()
@@ -683,14 +692,14 @@ private fun BossGalleryTile(
                     modifier = Modifier
                         .size(30.dp)
                         .clip(CircleShape)
-                        .background(if (killed) Gold else Ink.copy(alpha = 0.8f), CircleShape)
-                        .border(1.dp, if (killed) GoldHi else GoldLine, CircleShape),
+                        .background(if (killed) CrimsonGrad else Ink.copy(alpha = 0.8f), CircleShape)
+                        .border(1.dp, if (killed) CrimsonHi else GoldLine, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                        painterResource(if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword),
                         contentDescription = null,
-                        tint = if (killed) GoldInk else BoneDim,
+                        tint = if (killed) Color(0xFFFFE6E0) else BoneDim,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -707,7 +716,9 @@ private fun BossGalleryTile(
                     color = if (killed) BoneDim else Bone,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .slainSlash(progress = slash, visible = killed)
                 )
                 if (killed) {
                     TagBadge(

@@ -16,7 +16,14 @@ data class BackupSettings(
     val wallpaper: String? = null,
     val startTab: String? = null,
     val keepAwake: Boolean? = null,
-    val deathAlerts: Boolean? = null
+    val deathAlerts: Boolean? = null,
+    val themeMode: String? = null,
+    val uiScale: Int? = null,
+    val density: String? = null,
+    val layoutFoes: String? = null,
+    val layoutAtlas: String? = null,
+    val layoutArmory: String? = null,
+    val layoutHunt: String? = null
 )
 
 data class BackupProgress(
@@ -33,6 +40,10 @@ object ProgressBackup {
     val FOES_VIEWS: List<String> = listOf("cards", "list", "gallery")
     val ARM_VIEWS: List<String> = listOf("cards", "list", "grid")
     val START_TABS: List<String> = listOf("Foes", "Atlas", "Armory", "Hunt")
+    val THEME_MODES: List<String> = listOf("dark", "light", "adaptive")
+    val UI_SCALES: List<Int> = listOf(85, 100, 115, 130)
+    val DENSITIES: List<String> = listOf("comfortable", "compact")
+    val SCREEN_LAYOUTS: List<String> = listOf("auto", "tablet", "small")
 
     fun encode(
         killed: Set<String>,
@@ -47,7 +58,14 @@ object ProgressBackup {
         wallpaper: String? = null,
         startTab: String? = null,
         keepAwake: Boolean? = null,
-        deathAlerts: Boolean? = null
+        deathAlerts: Boolean? = null,
+        themeMode: String? = null,
+        uiScale: Int? = null,
+        density: String? = null,
+        layoutFoes: String? = null,
+        layoutAtlas: String? = null,
+        layoutArmory: String? = null,
+        layoutHunt: String? = null
     ): String {
         val root = JSONObject()
         root.put("app", APP_ID)
@@ -69,6 +87,13 @@ object ProgressBackup {
         startTab?.let { settings.put("startTab", it) }
         keepAwake?.let { settings.put("keepAwake", it) }
         deathAlerts?.let { settings.put("deathAlerts", it) }
+        themeMode?.let { settings.put("themeMode", it) }
+        uiScale?.let { settings.put("uiScale", it) }
+        density?.let { settings.put("density", it) }
+        layoutFoes?.let { settings.put("layoutFoes", it) }
+        layoutAtlas?.let { settings.put("layoutAtlas", it) }
+        layoutArmory?.let { settings.put("layoutArmory", it) }
+        layoutHunt?.let { settings.put("layoutHunt", it) }
         root.put("settings", settings)
         return root.toString(2)
     }
@@ -134,7 +159,14 @@ object ProgressBackup {
                     START_TABS.any { it.equals(rawTab, ignoreCase = true) }
                 }?.let { rawTab -> START_TABS.first { it.equals(rawTab, ignoreCase = true) } },
                 keepAwake = (settingsObj.opt("keepAwake") as? Boolean),
-                deathAlerts = (settingsObj.opt("deathAlerts") as? Boolean)
+                deathAlerts = (settingsObj.opt("deathAlerts") as? Boolean),
+                themeMode = settingsObj.optString("themeMode").takeIf { it in THEME_MODES },
+                uiScale = (settingsObj.opt("uiScale") as? Number)?.toInt()?.takeIf { it in UI_SCALES },
+                density = settingsObj.optString("density").takeIf { it in DENSITIES },
+                layoutFoes = settingsObj.optString("layoutFoes").takeIf { it in SCREEN_LAYOUTS },
+                layoutAtlas = settingsObj.optString("layoutAtlas").takeIf { it in SCREEN_LAYOUTS },
+                layoutArmory = settingsObj.optString("layoutArmory").takeIf { it in SCREEN_LAYOUTS },
+                layoutHunt = settingsObj.optString("layoutHunt").takeIf { it in SCREEN_LAYOUTS }
             )
         }
         BackupProgress(killed = killed, deaths = deaths, settings = settings)

@@ -43,7 +43,7 @@ class CompendiumRepository(private val context: Context) {
         val ordersObj = armoryObj.optJSONObject("orders")
         val orders = mutableMapOf<String, List<String>>()
         if (ordersObj != null) {
-            for (kind in listOf("weapons", "shields", "armors")) {
+            for (kind in listOf("weapons", "shields", "armors", "talismans")) {
                 orders[kind] = ordersObj.optJSONArray(kind)?.strings() ?: emptyList()
             }
         }
@@ -51,6 +51,7 @@ class CompendiumRepository(private val context: Context) {
             weapons = armoryObj.toGearList("weapons"),
             shields = armoryObj.toGearList("shields"),
             armors = armoryObj.toGearList("armors"),
+            talismans = armoryObj.toGearList("talismans"),
             orders = orders
         )
         return CompendiumData(meta, masters, tabs, regions, bosses, armory)

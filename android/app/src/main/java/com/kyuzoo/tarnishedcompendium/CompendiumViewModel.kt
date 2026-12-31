@@ -26,7 +26,15 @@ enum class AppTab(val label: String) {
 enum class NavStyle(val label: String, val blurb: String) {
     Pill("Glass pill", "Floating translucent bar"),
     Dock("Docked bar", "Full-width bottom footer"),
-    Rail("Side rail", "Vertical tabs along the edge")
+    Rail("Side rail", "Vertical tabs along the edge"),
+    Crown("Rune crown", "Raised gold medallion over a low bar"),
+    Arc("Gilded arc", "Swept gold arc under the active tab")
+}
+
+enum class ThemeMode(val label: String) {
+    Dark("Dark"),
+    Light("Light"),
+    Adaptive("Adaptive")
 }
 
 data class UiState(
@@ -74,7 +82,14 @@ data class UiState(
     val deathAlerts: Boolean = true,
     val deathSerial: Int = 0,
     val deathBossId: String? = null,
-    val showSettings: Boolean = false
+    val showSettings: Boolean = false,
+    val themeMode: ThemeMode = ThemeMode.Dark,
+    val uiScale: Int = 100,
+    val density: String = "comfortable",
+    val layoutFoes: String = "auto",
+    val layoutAtlas: String = "auto",
+    val layoutArmory: String = "auto",
+    val layoutHunt: String = "auto"
 )
 
 class CompendiumViewModel(application: Application) : AndroidViewModel(application) {
@@ -116,6 +131,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                     }
                     val foesView = store.loadFoesView().takeIf { it in ProgressBackup.FOES_VIEWS } ?: "cards"
                     val armView = store.loadArmView().takeIf { it in ProgressBackup.ARM_VIEWS } ?: "cards"
+                    val themeMode = ThemeMode.entries.firstOrNull {
+                        it.name.equals(store.loadThemeMode(), ignoreCase = true)
+                    } ?: ThemeMode.Dark
+                    val uiScale = store.loadUiScale().takeIf { it in ProgressBackup.UI_SCALES } ?: 100
+                    val density = store.loadDensity().takeIf { it in ProgressBackup.DENSITIES } ?: "comfortable"
+                    fun layout(screen: String) = store.loadScreenLayout(screen)
+                        .takeIf { it in ProgressBackup.SCREEN_LAYOUTS } ?: "auto"
                     val initialLoad = _ui.value.data == null
                     _ui.value = _ui.value.copy(
                         loading = false,
@@ -137,7 +159,14 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         wallpaper = wallpaper,
                         startTab = startTab,
                         keepAwake = store.loadKeepAwake(),
-                        deathAlerts = store.loadDeathAlerts()
+                        deathAlerts = store.loadDeathAlerts(),
+                        themeMode = themeMode,
+                        uiScale = uiScale,
+                        density = density,
+                        layoutFoes = layout("foes"),
+                        layoutAtlas = layout("atlas"),
+                        layoutArmory = layout("armory"),
+                        layoutHunt = layout("hunt")
                     )
                 }
                 .onFailure { e ->
@@ -412,6 +441,36 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         update { it.copy(deathAlerts = enabled) }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        store.saveThemeMode(mode.name.lowercase())
+        update { it.copy(themeMode = mode) }
+    }
+
+    fun setUiScale(scale: Int) {
+        if (scale !in ProgressBackup.UI_SCALES) return
+        store.saveUiScale(scale)
+        update { it.copy(uiScale = scale) }
+    }
+
+    fun setDensity(value: String) {
+        if (value !in ProgressBackup.DENSITIES) return
+        store.saveDensity(value)
+        update { it.copy(density = value) }
+    }
+
+    fun setScreenLayout(screen: String, value: String) {
+        if (value !in ProgressBackup.SCREEN_LAYOUTS) return
+        store.saveScreenLayout(screen, value)
+        update {
+            when (screen) {
+                "foes" -> it.copy(layoutFoes = value)
+                "atlas" -> it.copy(layoutAtlas = value)
+                "armory" -> it.copy(layoutArmory = value)
+                else -> it.copy(layoutHunt = value)
+            }
+        }
+    }
+
     // ---- Backup & restore ----
     fun exportBackup(): String {
         val st = _ui.value
@@ -428,7 +487,14 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             wallpaper = if (st.wallpaper == WallpaperOptions.CUSTOM) WallpaperOptions.DEFAULT else st.wallpaper,
             startTab = st.startTab.name,
             keepAwake = st.keepAwake,
-            deathAlerts = st.deathAlerts
+            deathAlerts = st.deathAlerts,
+            themeMode = st.themeMode.name.lowercase(),
+            uiScale = st.uiScale,
+            density = st.density,
+            layoutFoes = st.layoutFoes,
+            layoutAtlas = st.layoutAtlas,
+            layoutArmory = st.layoutArmory,
+            layoutHunt = st.layoutHunt
         )
     }
 
@@ -461,6 +527,15 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         } ?: st.startTab
         val keepAwake = settings.keepAwake ?: st.keepAwake
         val deathAlerts = settings.deathAlerts ?: st.deathAlerts
+        val themeMode = settings.themeMode
+            ?.let { raw -> ThemeMode.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } }
+            ?: st.themeMode
+        val uiScale = settings.uiScale ?: st.uiScale
+        val density = settings.density ?: st.density
+        val layoutFoes = settings.layoutFoes ?: st.layoutFoes
+        val layoutAtlas = settings.layoutAtlas ?: st.layoutAtlas
+        val layoutArmory = settings.layoutArmory ?: st.layoutArmory
+        val layoutHunt = settings.layoutHunt ?: st.layoutHunt
         if (navStyle != st.navStyle) store.saveNavStyle(navStyle.name)
         if (animations != st.animations) store.saveAnimations(animations)
         if (haptics != st.haptics) store.saveHaptics(haptics)
@@ -472,6 +547,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         if (startTab != st.startTab) store.saveStartTab(startTab.name)
         if (keepAwake != st.keepAwake) store.saveKeepAwake(keepAwake)
         if (deathAlerts != st.deathAlerts) store.saveDeathAlerts(deathAlerts)
+        if (themeMode != st.themeMode) store.saveThemeMode(themeMode.name.lowercase())
+        if (uiScale != st.uiScale) store.saveUiScale(uiScale)
+        if (density != st.density) store.saveDensity(density)
+        if (layoutFoes != st.layoutFoes) store.saveScreenLayout("foes", layoutFoes)
+        if (layoutAtlas != st.layoutAtlas) store.saveScreenLayout("atlas", layoutAtlas)
+        if (layoutArmory != st.layoutArmory) store.saveScreenLayout("armory", layoutArmory)
+        if (layoutHunt != st.layoutHunt) store.saveScreenLayout("hunt", layoutHunt)
 
         _ui.value = st.copy(
             killed = killed,
@@ -489,6 +571,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             startTab = startTab,
             keepAwake = keepAwake,
             deathAlerts = deathAlerts,
+            themeMode = themeMode,
+            uiScale = uiScale,
+            density = density,
+            layoutFoes = layoutFoes,
+            layoutAtlas = layoutAtlas,
+            layoutArmory = layoutArmory,
+            layoutHunt = layoutHunt,
             foesPage = 1,
             armPage = 1,
             selectedBossId = st.selectedBossId ?: data.bosses.firstOrNull()?.id,

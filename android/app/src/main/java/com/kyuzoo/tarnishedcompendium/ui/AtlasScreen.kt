@@ -916,6 +916,7 @@ private fun SelectedPinCard(
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
     val bounce = remember { Animatable(1f) }
+    val slash = rememberSlainSlash(killed, motion)
     var lastKilled by remember(boss.id) { mutableStateOf(killed) }
     LaunchedEffect(boss.id, killed) {
         if (lastKilled != killed) {
@@ -958,7 +959,9 @@ private fun SelectedPinCard(
                             color = if (killed) BoneDim else Bone,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier
+                                .weight(1f)
+                                .slainSlash(progress = slash, visible = killed)
                         )
                         if (boss.isDlc) TagBadge("DLC")
                     }
@@ -1056,7 +1059,7 @@ private fun SelectedPinCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                            painterResource(if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword),
                             contentDescription = null,
                             tint = if (killed) Color(0xFFFFF3EA) else GoldInk,
                             modifier = Modifier.size(16.dp)
@@ -1171,6 +1174,7 @@ private fun AtlasBossRow(
     onDeathDelta: (Int) -> Unit
 ) {
     val rowBg = if (selected) GoldSoft.copy(alpha = 0.55f) else Color.Transparent
+    val slash = rememberSlainSlash(killed, LocalMotionEnabled.current)
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1192,7 +1196,8 @@ private fun AtlasBossRow(
                 style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
                 color = if (killed) BoneDim else Bone,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.slainSlash(progress = slash, visible = killed)
             )
             Spacer(Modifier.height(2.dp))
             Row(

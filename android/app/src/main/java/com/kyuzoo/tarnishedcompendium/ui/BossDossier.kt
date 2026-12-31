@@ -71,9 +71,9 @@ import com.kyuzoo.tarnishedcompendium.R
 import com.kyuzoo.tarnishedcompendium.data.Boss
 
 private val HeroScrim = Brush.verticalGradient(
-    0f to Ink.copy(alpha = 0.32f),
-    0.45f to Ink.copy(alpha = 0.56f),
-    1f to Ink.copy(alpha = 0.94f)
+    0f to Color(0x52080605),
+    0.45f to Color(0x8F080605),
+    1f to Color(0xF0080605)
 )
 private val RouteBrush = Brush.horizontalGradient(
     listOf(Gold.copy(alpha = 0.10f), Gold.copy(alpha = 0.02f))
@@ -130,6 +130,7 @@ fun BossDossier(
         1f
     }
     val bounce = remember { Animatable(1f) }
+    val slash = rememberSlainSlash(killed, motion)
     var lastKilled by remember(boss.id) { mutableStateOf(killed) }
     LaunchedEffect(boss.id, killed) {
         if (lastKilled != killed) {
@@ -228,7 +229,7 @@ fun BossDossier(
                         letterSpacing = 1.5.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Gold,
+                    color = Color(0xFFD8B46B),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -239,9 +240,10 @@ fun BossDossier(
                         fontSize = 23.sp,
                         lineHeight = 27.sp
                     ),
-                    color = Color(0xFFF6ECD8),
+                    color = if (killed) Color(0xFFD9CCBB) else Color(0xFFF6ECD8),
                     maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.slainSlash(progress = slash, visible = killed)
                 )
                 Spacer(Modifier.height(7.dp))
                 FlowRow(
@@ -303,10 +305,14 @@ fun BossDossier(
                     }
                     .clip(actionShape)
                     .then(
-                        if (killed) Modifier.background(GoldSoft, actionShape)
+                        if (killed) Modifier.background(CrimsonSoft, actionShape)
                         else Modifier.background(GoldGrad, actionShape)
                     )
-                    .border(1.dp, if (killed) Gold.copy(alpha = 0.5f) else GoldHi, actionShape)
+                    .border(
+                        1.dp,
+                        if (killed) CrimsonHi.copy(alpha = 0.8f) else GoldHi,
+                        actionShape
+                    )
                     .clickable(
                         role = Role.Button,
                         onClickLabel = if (killed) "Mark as not slain" else "Mark as slain",
@@ -319,9 +325,9 @@ fun BossDossier(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
-                    painterResource(if (killed) R.drawable.ic_check else R.drawable.ic_sword),
+                    painterResource(if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword),
                     contentDescription = null,
-                    tint = if (killed) GoldHi else GoldInk,
+                    tint = if (killed) CrimsonInk else GoldInk,
                     modifier = Modifier.size(17.dp)
                 )
                 Spacer(Modifier.width(7.dp))
@@ -332,7 +338,7 @@ fun BossDossier(
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = if (killed) GoldHi else GoldInk,
+                    color = if (killed) CrimsonInk else GoldInk,
                     maxLines = 1
                 )
             }
@@ -407,9 +413,9 @@ fun BossDossier(
                 StatCell(
                     label = "Status",
                     value = if (killed) "Slain" else "Still standing",
-                    valueColor = if (killed) GoldHi else Bone,
-                    valueIcon = if (killed) R.drawable.ic_check else R.drawable.ic_sword,
-                    valueIconTint = if (killed) GoldHi else Ash,
+                    valueColor = if (killed) CrimsonInk else Bone,
+                    valueIcon = if (killed) R.drawable.ic_dmg_slash else R.drawable.ic_sword,
+                    valueIconTint = if (killed) CrimsonInk else Ash,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -535,9 +541,9 @@ fun BossDossier(
             Text(
                 text = boss.loreDesc,
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = Cormorant,
-                    fontSize = 19.sp,
-                    lineHeight = 27.sp
+                    fontFamily = Jost,
+                    fontSize = 14.5.sp,
+                    lineHeight = 22.sp
                 ),
                 color = BoneDim
             )
@@ -606,17 +612,17 @@ private fun SlainSeal(modifier: Modifier = Modifier) {
             .size(78.dp)
             .graphicsLayer { rotationZ = -8f }
             .clip(CircleShape)
-            .background(Ink.copy(alpha = 0.72f), CircleShape)
-            .border(2.dp, GoldHi.copy(alpha = 0.9f), CircleShape)
+            .background(Color(0xD90B0606), CircleShape)
+            .border(2.dp, CrimsonHi.copy(alpha = 0.92f), CircleShape)
             .padding(5.dp)
-            .border(1.dp, Gold.copy(alpha = 0.45f), CircleShape),
+            .border(1.dp, Crimson.copy(alpha = 0.55f), CircleShape),
         contentAlignment = Alignment.Center
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                painterResource(R.drawable.ic_check),
+                painterResource(R.drawable.ic_dmg_slash),
                 contentDescription = null,
-                tint = GoldHi,
+                tint = CrimsonHi,
                 modifier = Modifier.size(24.dp)
             )
             Spacer(Modifier.height(2.dp))
@@ -627,7 +633,7 @@ private fun SlainSeal(modifier: Modifier = Modifier) {
                     letterSpacing = 2.sp,
                     fontWeight = FontWeight.Bold
                 ),
-                color = GoldHi,
+                color = Color(0xFFFFD9D3),
                 maxLines = 1
             )
         }
@@ -641,19 +647,19 @@ private fun StatusStamp(slain: Boolean) {
         modifier = Modifier
             .clip(shape)
             .then(
-                if (slain) Modifier.background(GoldGrad, shape)
+                if (slain) Modifier.background(CrimsonGrad, shape)
                 else Modifier.background(Ink.copy(alpha = 0.58f), shape)
             )
-            .border(1.dp, if (slain) GoldHi else Ash.copy(alpha = 0.45f), shape)
+            .border(1.dp, if (slain) CrimsonHi else Ash.copy(alpha = 0.45f), shape)
             .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         if (slain) {
             Icon(
-                painterResource(R.drawable.ic_check),
+                painterResource(R.drawable.ic_dmg_slash),
                 contentDescription = null,
-                tint = GoldInk,
+                tint = Color(0xFFFFE6E0),
                 modifier = Modifier.size(11.dp)
             )
         } else {
@@ -671,7 +677,7 @@ private fun StatusStamp(slain: Boolean) {
                 letterSpacing = 1.5.sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = if (slain) GoldInk else Ash,
+            color = if (slain) Color(0xFFFFE6E0) else Ash,
             maxLines = 1
         )
     }

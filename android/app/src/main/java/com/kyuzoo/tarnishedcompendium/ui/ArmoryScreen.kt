@@ -1,6 +1,10 @@
 package com.kyuzoo.tarnishedcompendium.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -90,12 +94,14 @@ private val RESIST_LABELS = listOf("Immunity", "Robustness", "Focus", "Vitality"
 private fun kindLabel(kind: String): String = when (kind) {
     "shields" -> "Shields"
     "armors" -> "Armor"
+    "talismans" -> "Talismans"
     else -> "Weapons"
 }
 
 private fun itemKindLabel(item: GearItem): String = when (item.kind) {
     "shields" -> "Shield"
     "armors" -> "Armor"
+    "talismans" -> "Talisman"
     else -> "Weapon"
 }
 
@@ -189,6 +195,7 @@ private fun ArmoryListPane(
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
     val motion = LocalMotionEnabled.current
+    val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" || state.armDlc != "all"
     val activeFilterCount = listOf(
@@ -356,9 +363,12 @@ private fun ArmoryListPane(
                     columns = GridCells.Fixed(2),
                     state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                 ) {
                     gridItems(setPage.items, key = { "set-${it.name}" }) { group ->
                         ArmorSetTile(
@@ -374,8 +384,11 @@ private fun ArmoryListPane(
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(setPage.items, key = { "set-${it.name}" }) { group ->
@@ -410,8 +423,11 @@ private fun ArmoryListPane(
                 "list" -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(itemPage.items, key = { it.id }) { item ->
@@ -429,9 +445,12 @@ private fun ArmoryListPane(
                     columns = GridCells.Fixed(2),
                     state = gridState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
                 ) {
                     gridItems(itemPage.items, key = { it.id }) { item ->
                         GearGridTile(
@@ -446,8 +465,11 @@ private fun ArmoryListPane(
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = 14.dp,
+                        vertical = if (compact) 3.dp else 6.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(itemPage.items, key = { it.id }) { item ->
@@ -490,7 +512,8 @@ private fun ArmoryKindTabs(
     val tabs = listOf(
         Triple("weapons", "Weapons" to armory.weapons.size, R.drawable.ic_sword),
         Triple("shields", "Shields" to armory.shields.size, R.drawable.ic_shield),
-        Triple("armors", "Armor" to armory.armors.size, R.drawable.ic_helm)
+        Triple("armors", "Armor" to armory.armors.size, R.drawable.ic_helm),
+        Triple("talismans", "Talismans" to armory.talismans.size, R.drawable.ic_talisman)
     )
     Row(
         modifier = Modifier
@@ -531,12 +554,12 @@ private fun ArmoryKindTabs(
                     tint = if (isSelected) GoldHi else Ash,
                     modifier = Modifier.size(16.dp)
                 )
-                Spacer(Modifier.width(5.dp))
+                Spacer(Modifier.width(4.dp))
                 Column {
                     Text(
                         text = labelCount.first,
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             letterSpacing = 0.2.sp
                         ),
@@ -544,7 +567,7 @@ private fun ArmoryKindTabs(
                         maxLines = 1
                     )
                     Text(
-                        text = "${labelCount.second} entries",
+                        text = "${labelCount.second}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontSize = 8.sp,
                             letterSpacing = 0.2.sp,
@@ -586,7 +609,7 @@ private fun ArmorSetCard(
                 shape = shape,
                 selected = expanded,
                 background = if (expanded) {
-                    Brush.verticalGradient(listOf(Color(0xFF241D13), Color(0xFF130F0B)))
+                    Brush.verticalGradient(listOf(PanelTop, Panel))
                 } else {
                     CardBrush
                 }
@@ -696,33 +719,53 @@ private fun ArmorSetCard(
                 )
             }
         }
-        if (expanded) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, GoldLine, Color.Transparent)
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(if (motion) 260 else 0)) +
+                fadeIn(tween(if (motion) 180 else 0)),
+            exit = shrinkVertically(tween(if (motion) 220 else 0)) +
+                fadeOut(tween(if (motion) 140 else 0))
+        ) {
+            Column {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, GoldLine, Color.Transparent)
+                            )
                         )
-                    )
-            )
-            Column(Modifier.padding(vertical = 2.dp)) {
-                group.pieces.forEachIndexed { index, piece ->
-                    if (index > 0) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(start = 62.dp)
-                                .height(1.dp)
-                                .background(LineSoft.copy(alpha = 0.7f))
+                )
+                Column(Modifier.padding(vertical = 2.dp)) {
+                    group.pieces.forEachIndexed { index, piece ->
+                        val stagger by animateFloatAsState(
+                            targetValue = if (expanded) 1f else 0f,
+                            animationSpec = tween(
+                                durationMillis = if (motion) 260 else 0,
+                                delayMillis = if (motion && expanded) index * 40 else 0
+                            ),
+                            label = "setPieceStagger"
+                        )
+                        if (index > 0) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 62.dp)
+                                    .height(1.dp)
+                                    .background(LineSoft.copy(alpha = 0.7f))
+                            )
+                        }
+                        ArmorPieceRow(
+                            piece = piece,
+                            selected = piece.id == selectedId,
+                            onClick = { onPieceClick(piece) },
+                            modifier = Modifier.graphicsLayer {
+                                alpha = stagger
+                                translationY = (1f - stagger) * 8.dp.toPx()
+                            }
                         )
                     }
-                    ArmorPieceRow(
-                        piece = piece,
-                        selected = piece.id == selectedId,
-                        onClick = { onPieceClick(piece) }
-                    )
                 }
             }
         }
@@ -753,7 +796,7 @@ private fun ArmorSetTile(
                 shape = shape,
                 selected = expanded,
                 background = if (expanded) {
-                    Brush.verticalGradient(listOf(Color(0xFF241D13), Color(0xFF130F0B)))
+                    Brush.verticalGradient(listOf(PanelTop, Panel))
                 } else {
                     CardBrush
                 }
@@ -837,76 +880,96 @@ private fun ArmorSetTile(
                 overflow = TextOverflow.Ellipsis
             )
         }
-        if (expanded) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(Color.Transparent, GoldLine, Color.Transparent)
-                        )
-                    )
-            )
-            group.pieces.forEachIndexed { index, piece ->
-                if (index > 0) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp)
-                            .height(1.dp)
-                            .background(LineSoft.copy(alpha = 0.7f))
-                    )
-                }
-                Row(
-                    modifier = Modifier
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(if (motion) 260 else 0)) +
+                fadeIn(tween(if (motion) 180 else 0)),
+            exit = shrinkVertically(tween(if (motion) 220 else 0)) +
+                fadeOut(tween(if (motion) 140 else 0))
+        ) {
+            Column {
+                Box(
+                    Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 48.dp)
+                        .height(1.dp)
                         .background(
-                            if (piece.id == selectedId) GoldSoft.copy(alpha = 0.55f)
-                            else androidx.compose.ui.graphics.Color.Transparent
+                            Brush.horizontalGradient(
+                                listOf(Color.Transparent, GoldLine, Color.Transparent)
+                            )
                         )
-                        .clickable(onClickLabel = "View ${piece.name} details") {
-                            onPieceClick(piece)
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Icon(
-                        painter = painterResource(gearGlyphRes(piece)),
-                        contentDescription = null,
-                        tint = GoldHi,
-                        modifier = Modifier.size(16.dp)
+                )
+                group.pieces.forEachIndexed { index, piece ->
+                    val stagger by animateFloatAsState(
+                        targetValue = if (expanded) 1f else 0f,
+                        animationSpec = tween(
+                            durationMillis = if (motion) 260 else 0,
+                            delayMillis = if (motion && expanded) index * 40 else 0
+                        ),
+                        label = "setTilePieceStagger"
                     )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = piece.name,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = Bone,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${piece.category} · ${formatStat(piece.weight)}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Normal
-                            ),
-                            color = Ash,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    if (index > 0) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp)
+                                .height(1.dp)
+                                .background(LineSoft.copy(alpha = 0.7f))
                         )
                     }
-                    Icon(
-                        painter = painterResource(R.drawable.ic_chev_right),
-                        contentDescription = null,
-                        tint = AshDim,
-                        modifier = Modifier.size(13.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = stagger
+                                translationY = (1f - stagger) * 8.dp.toPx()
+                            }
+                            .heightIn(min = 48.dp)
+                            .background(
+                                if (piece.id == selectedId) GoldSoft.copy(alpha = 0.55f)
+                                else androidx.compose.ui.graphics.Color.Transparent
+                            )
+                            .clickable(onClickLabel = "View ${piece.name} details") {
+                                onPieceClick(piece)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        Icon(
+                            painter = painterResource(gearGlyphRes(piece)),
+                            contentDescription = null,
+                            tint = GoldHi,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = piece.name,
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                color = Bone,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${piece.category} · ${formatStat(piece.weight)}",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Normal
+                                ),
+                                color = Ash,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chev_right),
+                            contentDescription = null,
+                            tint = AshDim,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }
@@ -917,10 +980,11 @@ private fun ArmorSetTile(
 private fun ArmorPieceRow(
     piece: GearItem,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .background(if (selected) GoldSoft.copy(alpha = 0.55f) else androidx.compose.ui.graphics.Color.Transparent)
@@ -1322,6 +1386,7 @@ private fun gearSummary(item: GearItem): String = when (item.kind) {
             if (poise != null) append(" · Poise ${formatStat(poise)}")
         }.ifBlank { "Armor" }
     }
+    "talismans" -> item.passive.ifBlank { "Talisman" }
     else -> {
         val phys = item.attack.getOrNull(0)
         buildString {
@@ -1396,15 +1461,15 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    MetaPill("Weight", formatStat(item.weight))
+                    MetaPill("Weight", formatStat(item.weight), R.drawable.ic_armory)
                     if (item.requirements.isNotEmpty()) {
-                        MetaPill("Highest req.", item.requirements.maxOf { it.second }.toString())
+                        MetaPill("Highest req.", item.requirements.maxOf { it.second }.toString(), R.drawable.ic_sword)
                     }
                     if (item.scaling.isNotEmpty()) {
-                        MetaPill("Scaling", item.scaling.joinToString(" ") { it.first })
+                        MetaPill("Scaling", item.scaling.joinToString(" ") { it.first }, R.drawable.ic_staff)
                     }
                     if (item.armorSet.isNotBlank()) {
-                        MetaPill("Armor set", item.armorSet)
+                        MetaPill("Armor set", item.armorSet, R.drawable.ic_chest)
                     }
                 }
             }
@@ -1451,6 +1516,16 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
                     StatCard("Resistance", item.resistances, RESIST_LABELS)
                 }
             }
+            "talismans" -> {
+                val effect = item.passive.ifBlank { item.description }
+                if (effect.isNotBlank()) {
+                    GearInfoCard("Talisman effect", effect, R.drawable.ic_talisman)
+                }
+                if (item.location.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    GearInfoCard("Where to find", item.location, R.drawable.ic_pin)
+                }
+            }
             else -> {
                 if (item.attack.isNotEmpty()) {
                     StatCard("Attack power", item.attack, ATTACK_LABELS)
@@ -1494,42 +1569,54 @@ fun GearDetail(item: GearItem, modifier: Modifier = Modifier) {
             }
         }
 
-        if (item.skill.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            GearInfoCard("Skill", item.skill, R.drawable.ic_sword)
-        }
-        if (item.passive.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            GearInfoCard("Passive effect", item.passive, R.drawable.ic_weak)
-        }
-        if (item.location.isNotBlank()) {
-            Spacer(Modifier.height(10.dp))
-            GearInfoCard("Where to find", item.location, R.drawable.ic_pin)
+        if (item.kind != "talismans") {
+            if (item.skill.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                GearInfoCard("Skill", item.skill, R.drawable.ic_sword)
+            }
+            if (item.passive.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                GearInfoCard("Passive effect", item.passive, R.drawable.ic_weak)
+            }
+            if (item.location.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
+                GearInfoCard("Where to find", item.location, R.drawable.ic_pin)
+            }
         }
     }
 }
 
 @Composable
-private fun MetaPill(label: String, value: String) {
+private fun MetaPill(label: String, value: String, iconRes: Int) {
     val shape = RoundedCornerShape(7.dp)
-    Column(
+    Row(
         modifier = Modifier
             .clip(shape)
             .background(Panel, shape)
             .border(1.dp, LineSoft, shape)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            text = label.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 8.5.sp,
-                letterSpacing = 1.sp,
-                fontWeight = FontWeight.SemiBold
-            ),
-            color = Ash
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = label,
+            tint = Gold,
+            modifier = Modifier.size(13.dp)
         )
-        Spacer(Modifier.height(1.dp))
-        Text(value, style = MaterialTheme.typography.labelLarge, color = Bone)
+        Column {
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.5.sp,
+                    letterSpacing = 1.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Ash
+            )
+            Spacer(Modifier.height(1.dp))
+            Text(value, style = MaterialTheme.typography.labelLarge, color = Bone)
+        }
     }
 }
 
@@ -1554,8 +1641,15 @@ private fun StatCard(title: String, values: List<Double>, labels: List<String>) 
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
+                    Icon(
+                        painter = painterResource(statIconRes(label)),
+                        contentDescription = null,
+                        tint = if (value != 0.0) GoldHi else AshDim,
+                        modifier = Modifier.size(13.dp)
+                    )
                     Text(
                         text = label,
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
@@ -1572,6 +1666,13 @@ private fun StatCard(title: String, values: List<Double>, labels: List<String>) 
             }
         }
     }
+}
+
+private fun statIconRes(label: String): Int = when (label) {
+    "Guard Boost" -> R.drawable.ic_shield
+    "Critical" -> R.drawable.ic_sword
+    "Immunity", "Robustness", "Focus", "Vitality", "Poise" -> R.drawable.ic_talisman
+    else -> damageIconRes(label)
 }
 
 @Composable

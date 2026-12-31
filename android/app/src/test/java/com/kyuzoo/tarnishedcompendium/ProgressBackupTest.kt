@@ -80,7 +80,14 @@ class ProgressBackupTest {
             wallpaper = "erdtree",
             startTab = "Hunt",
             keepAwake = true,
-            deathAlerts = false
+            deathAlerts = false,
+            themeMode = "light",
+            uiScale = 115,
+            density = "compact",
+            layoutFoes = "tablet",
+            layoutAtlas = "small",
+            layoutArmory = "auto",
+            layoutHunt = "tablet"
         )
         val decoded = ProgressBackup.decode(json, ids).getOrThrow()
         assertEquals("gallery", decoded.settings.foesView)
@@ -89,6 +96,39 @@ class ProgressBackupTest {
         assertEquals("Hunt", decoded.settings.startTab)
         assertEquals(true, decoded.settings.keepAwake)
         assertEquals(false, decoded.settings.deathAlerts)
+        assertEquals("light", decoded.settings.themeMode)
+        assertEquals(115, decoded.settings.uiScale)
+        assertEquals("compact", decoded.settings.density)
+        assertEquals("tablet", decoded.settings.layoutFoes)
+        assertEquals("small", decoded.settings.layoutAtlas)
+        assertEquals("auto", decoded.settings.layoutArmory)
+        assertEquals("tablet", decoded.settings.layoutHunt)
+    }
+
+    @Test
+    fun decodeValidatesAppearanceAndLayoutSettings() {
+        val json = """
+            {
+              "app": "tarnished-compendium",
+              "version": 2,
+              "killed": [],
+              "settings": {
+                "themeMode": "neon",
+                "uiScale": 99,
+                "density": "roomy",
+                "layoutFoes": "phone",
+                "layoutAtlas": "tablet",
+                "layoutHunt": "small"
+              }
+            }
+        """.trimIndent()
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertNull(decoded.settings.themeMode)
+        assertNull(decoded.settings.uiScale)
+        assertNull(decoded.settings.density)
+        assertNull(decoded.settings.layoutFoes)
+        assertEquals("tablet", decoded.settings.layoutAtlas)
+        assertEquals("small", decoded.settings.layoutHunt)
     }
 
     @Test
