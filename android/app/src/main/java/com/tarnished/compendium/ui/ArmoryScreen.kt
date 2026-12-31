@@ -6,7 +6,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -276,7 +275,6 @@ private fun ArmoryListPane(
 ) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
-    val motion = LocalMotionEnabled.current
     val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" ||
@@ -576,22 +574,13 @@ private fun ArmoryListPane(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(setPage.items, key = { "set-${it.name}" }) { group ->
-                        val enterModifier = if (motion) {
-                            Modifier.animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                                fadeOutSpec = tween(150)
-                            )
-                        } else {
-                            Modifier
-                        }
                         ArmorSetCard(
                             group = group,
                             selectedId = if (dualPane) state.selectedItemId else null,
                             onPieceClick = { item ->
                                 if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                             },
-                            modifier = Modifier.widthIn(max = 760.dp).then(enterModifier),
+                            modifier = Modifier.widthIn(max = 760.dp),
                             compact = state.armView == "list"
                         )
                     }
@@ -665,15 +654,6 @@ private fun ArmoryListPane(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(itemPage.items, key = { it.id }) { item ->
-                        val enterModifier = if (motion) {
-                            Modifier.animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                                fadeOutSpec = tween(150)
-                            )
-                        } else {
-                            Modifier
-                        }
                         GearCard(
                             item = item,
                             selected = dualPane && state.selectedItemId == item.id,
@@ -682,7 +662,7 @@ private fun ArmoryListPane(
                             onClick = {
                                 if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
                             },
-                            modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                            modifier = Modifier.widthIn(max = 760.dp)
                         )
                     }
                 }

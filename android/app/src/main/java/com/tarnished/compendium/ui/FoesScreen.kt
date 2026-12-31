@@ -1,8 +1,6 @@
 package com.tarnished.compendium.ui
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -177,7 +175,6 @@ private fun FoesListPane(
 ) {
     val listState = rememberLazyListState()
     val gridState = rememberLazyGridState()
-    val motion = LocalMotionEnabled.current
     val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
@@ -444,15 +441,6 @@ private fun FoesListPane(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     items(page.items, key = { it.id }) { boss ->
-                        val enterModifier = if (motion) {
-                            Modifier.animateItem(
-                                fadeInSpec = tween(220),
-                                placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
-                                fadeOutSpec = tween(150)
-                            )
-                        } else {
-                            Modifier
-                        }
                         BossCard(
                             boss = boss,
                             regionName = regionNames[boss.region] ?: boss.region,
@@ -464,7 +452,7 @@ private fun FoesListPane(
                             },
                             onToggleKilled = { vm.toggleKilled(boss.id) },
                             onDeathDelta = { delta -> vm.bumpDeaths(boss.id, delta) },
-                            modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                            modifier = Modifier.widthIn(max = 760.dp)
                         )
                     }
                 }
