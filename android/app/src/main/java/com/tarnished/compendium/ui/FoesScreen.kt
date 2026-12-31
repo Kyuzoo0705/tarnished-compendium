@@ -1,6 +1,8 @@
 package com.tarnished.compendium.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,8 +37,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -173,8 +175,7 @@ private fun FoesListPane(
     dualPane: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
+    val motion = LocalMotionEnabled.current
     val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.foesQuery.isNotBlank() || state.foesRank != "all" ||
@@ -188,13 +189,6 @@ private fun FoesListPane(
         state.foesDiff != 0,
         state.foesOrder != "progression"
     ).count { it }
-    LaunchedEffect(
-        page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus,
-        state.foesArea, state.foesDiff, state.foesOrder, state.hideSlain, state.foesView
-    ) {
-        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
-        if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
-    }
 
     val areaOptions = remember(data) {
         listOf(0 to "All areas") + data.tabs.map { tab ->
@@ -383,77 +377,93 @@ private fun FoesListPane(
                 )
             }
         } else {
-            when (state.foesView) {
-                "list" -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(page.items, key = { it.id }) { boss ->
-                        BossListRow(
-                            boss = boss,
-                            regionName = regionNames[boss.region] ?: boss.region,
-                            killed = boss.id in state.killed,
-                            selected = dualPane && state.selectedBossId == boss.id,
-                            deaths = state.deaths[boss.id] ?: 0,
-                            onOpen = {
-                                if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
-                            },
-                            onToggleKilled = { vm.toggleKilled(boss.id) },
-                            modifier = Modifier.widthIn(max = 760.dp)
-                        )
+            // Fresh list state per page/filter swaps scroll reset before new items compose,
+            // so animated items never inherit the old scroll offset or leave ghost layers.
+            key(
+                page.page, state.foesPageSize, state.foesQuery, state.foesRank, state.foesStatus,
+                state.foesArea, state.foesDiff, state.foesOrder, state.hideSlain, state.foesView
+            ) {
+                when (state.foesView) {
+                    "list" -> LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(page.items, key = { it.id }) { boss ->
+                            BossListRow(
+                                boss = boss,
+                                regionName = regionNames[boss.region] ?: boss.region,
+                                killed = boss.id in state.killed,
+                                selected = dualPane && state.selectedBossId == boss.id,
+                                deaths = state.deaths[boss.id] ?: 0,
+                                onOpen = {
+                                    if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
+                                },
+                                onToggleKilled = { vm.toggleKilled(boss.id) },
+                                modifier = Modifier.widthIn(max = 760.dp)
+                            )
+                        }
                     }
-                }
-                "gallery" -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 150.dp),
-                    state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-                ) {
-                    gridItems(page.items, key = { it.id }) { boss ->
-                        BossGalleryTile(
-                            boss = boss,
-                            regionName = regionNames[boss.region] ?: boss.region,
-                            killed = boss.id in state.killed,
-                            selected = dualPane && state.selectedBossId == boss.id,
-                            deaths = state.deaths[boss.id] ?: 0,
-                            onOpen = {
-                                if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
-                            },
-                            onToggleKilled = { vm.toggleKilled(boss.id) }
-                        )
+                    "gallery" -> LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 150.dp),
+                        state = rememberLazyGridState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                    ) {
+                        gridItems(page.items, key = { it.id }) { boss ->
+                            BossGalleryTile(
+                                boss = boss,
+                                regionName = regionNames[boss.region] ?: boss.region,
+                                killed = boss.id in state.killed,
+                                selected = dualPane && state.selectedBossId == boss.id,
+                                deaths = state.deaths[boss.id] ?: 0,
+                                onOpen = {
+                                    if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
+                                },
+                                onToggleKilled = { vm.toggleKilled(boss.id) }
+                            )
+                        }
                     }
-                }
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(page.items, key = { it.id }) { boss ->
-                        BossCard(
-                            boss = boss,
-                            regionName = regionNames[boss.region] ?: boss.region,
-                            killed = boss.id in state.killed,
-                            selected = dualPane && state.selectedBossId == boss.id,
-                            deaths = state.deaths[boss.id] ?: 0,
-                            onOpen = {
-                                if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
-                            },
-                            onToggleKilled = { vm.toggleKilled(boss.id) },
-                            onDeathDelta = { delta -> vm.bumpDeaths(boss.id, delta) },
-                            modifier = Modifier.widthIn(max = 760.dp)
-                        )
+                    else -> LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(page.items, key = { it.id }) { boss ->
+                            val enterModifier = if (motion) {
+                                Modifier.animateItem(
+                                    fadeInSpec = tween(220),
+                                    placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                    fadeOutSpec = tween(150)
+                                )
+                            } else {
+                                Modifier
+                            }
+                            BossCard(
+                                boss = boss,
+                                regionName = regionNames[boss.region] ?: boss.region,
+                                killed = boss.id in state.killed,
+                                selected = dualPane && state.selectedBossId == boss.id,
+                                deaths = state.deaths[boss.id] ?: 0,
+                                onOpen = {
+                                    if (dualPane) vm.selectBoss(boss.id) else vm.openBossOverlay(boss.id)
+                                },
+                                onToggleKilled = { vm.toggleKilled(boss.id) },
+                                onDeathDelta = { delta -> vm.bumpDeaths(boss.id, delta) },
+                                modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                            )
+                        }
                     }
                 }
             }

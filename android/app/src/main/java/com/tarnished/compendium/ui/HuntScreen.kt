@@ -50,7 +50,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -78,8 +77,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.cos
-import kotlin.math.sin
 
 private data class RegionTally(val region: Region, val killed: Int, val total: Int)
 
@@ -550,162 +547,6 @@ private fun HuntWarTable(
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun GraceRingGauge(
-    progress: Float,
-    percent: Int,
-    gaugeSize: androidx.compose.ui.unit.Dp,
-    compact: Boolean
-) {
-    val clamped = progress.coerceIn(0f, 1f)
-    val motion = LocalMotionEnabled.current
-    val animated by animateFloatAsState(
-        targetValue = clamped,
-        animationSpec = tween(
-            durationMillis = if (motion) 900 else 0,
-            easing = FastOutSlowInEasing
-        ),
-        label = "graceRingGauge"
-    )
-    val shown = if (motion) animated else clamped
-    val rotation = if (motion) {
-        val transition = rememberInfiniteTransition(label = "graceRingRotation")
-        val value by transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(9000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "graceRingRotationValue"
-        )
-        value
-    } else {
-        0f
-    }
-    val pulse = if (motion) {
-        val transition = rememberInfiniteTransition(label = "graceRingPulse")
-        val value by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1700, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "graceRingPulseValue"
-        )
-        value
-    } else {
-        0.55f
-    }
-    Box(modifier = Modifier.size(gaugeSize), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val stroke = if (compact) 4.dp.toPx() else 5.dp.toPx()
-            val inset = stroke / 2f + 1.dp.toPx()
-            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-            val topLeft = Offset(inset, inset)
-            val center = Offset(size.width / 2f, size.height / 2f)
-            val radius = size.minDimension / 2f
-            drawCircle(
-                color = GoldHi.copy(alpha = 0.05f + 0.07f * pulse),
-                radius = radius * (0.86f + 0.04f * pulse),
-                center = center
-            )
-            drawCircle(
-                color = Gold.copy(alpha = 0.10f),
-                radius = radius * 0.86f,
-                center = center
-            )
-            drawCircle(
-                color = GoldLine.copy(alpha = 0.8f),
-                radius = radius * 0.72f,
-                center = center,
-                style = Stroke(1.dp.toPx())
-            )
-            repeat(12) { i ->
-                val angle = Math.toRadians((i * 30f - 90f).toDouble())
-                val dirX = cos(angle).toFloat()
-                val dirY = sin(angle).toFloat()
-                val inner = radius * 0.82f
-                val outer = radius * 0.89f
-                drawLine(
-                    color = if (i == 0 && shown > 0f) GoldHi else GoldLine.copy(alpha = 0.85f),
-                    start = Offset(center.x + dirX * inner, center.y + dirY * inner),
-                    end = Offset(center.x + dirX * outer, center.y + dirY * outer),
-                    strokeWidth = 1.2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-            drawArc(
-                color = GoldLine.copy(alpha = 0.55f),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(stroke, cap = StrokeCap.Round)
-            )
-            if (motion) {
-                drawArc(
-                    color = GoldHi.copy(alpha = 0.18f + 0.32f * pulse),
-                    startAngle = -90f + rotation,
-                    sweepAngle = 68f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
-                )
-            }
-            if (shown > 0f) {
-                val brush = Brush.sweepGradient(
-                    colors = listOf(Gold, GoldHi, Gold, GoldHi),
-                    center = center
-                )
-                drawArc(
-                    brush = brush,
-                    startAngle = -90f,
-                    sweepAngle = 360f * shown,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(stroke, cap = StrokeCap.Round)
-                )
-                val tipAngle = Math.toRadians((-90f + 360f * shown).toDouble())
-                val tipRadius = arcSize.width / 2f
-                val tip = Offset(
-                    center.x + cos(tipAngle).toFloat() * tipRadius,
-                    center.y + sin(tipAngle).toFloat() * tipRadius
-                )
-                drawCircle(GoldHi.copy(alpha = 0.26f), radius = stroke * 1.7f, center = tip)
-                drawCircle(GoldHi, radius = stroke * 0.55f, center = tip)
-            }
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                text = "$percent%",
-                style = MaterialTheme.typography.headlineSmall.copy(
-                    fontFamily = Cinzel,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = if (compact) 19.sp else 24.sp,
-                    lineHeight = if (compact) 21.sp else 26.sp
-                ),
-                color = GoldHi,
-                maxLines = 1
-            )
-            Text(
-                text = "SLAIN",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 6.5.sp,
-                    letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = Ash,
-                maxLines = 1
-            )
         }
     }
 }

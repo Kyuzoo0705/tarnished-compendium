@@ -7,10 +7,15 @@ import android.util.LruCache
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,7 +46,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,11 +68,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -98,7 +104,9 @@ import com.tarnished.compendium.domain.Page
 import com.tarnished.compendium.domain.formatNumber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 internal object AssetImageCache {
     private val cache = object : LruCache<String, Bitmap>(
@@ -240,51 +248,203 @@ fun Modifier.slainSlash(
     }
 }
 
+/**
+ * Glowing, slowly orbiting rune ring shared by the header, Armory and Hunt gauges.
+ * The orbiting arc and pulse stay alive even at 0% so it never reads as a loading spinner.
+ */
 @Composable
-fun ProgressRing(
+fun GlowRingGauge(
     progress: Float,
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
-    strokeWidth: Dp = 3.dp,
+    strokeWidth: Dp? = null,
+    percent: Int = (progress.coerceIn(0f, 1f) * 100f).roundToInt(),
     label: String? = null,
     sublabel: String? = null
 ) {
     val clamped = progress.coerceIn(0f, 1f)
-    val large = size >= 60.dp
     val motion = LocalMotionEnabled.current
-    val animated = animateFloatAsState(
+    val animated by animateFloatAsState(
         targetValue = clamped,
         animationSpec = tween(
-            durationMillis = if (motion) 650 else 0,
+            durationMillis = if (motion) 900 else 0,
             easing = FastOutSlowInEasing
         ),
-        label = "progressRing"
+        label = "glowRingProgress"
     )
-    val shown = if (motion) animated.value else clamped
-    Box(modifier.size(size), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            progress = { shown },
-            modifier = Modifier.fillMaxSize(),
-            color = GoldHi,
-            trackColor = GoldLine.copy(alpha = 0.5f),
-            strokeWidth = strokeWidth
+    val shown = if (motion) animated else clamped
+    val rotation = if (motion) {
+        val transition = rememberInfiniteTransition(label = "glowRingOrbit")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "glowRingOrbitValue"
         )
+        value
+    } else {
+        0f
+    }
+    val pulse = if (motion) {
+        val transition = rememberInfiniteTransition(label = "glowRingPulse")
+        val value by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "glowRingPulseValue"
+        )
+        value
+    } else {
+        0.55f
+    }
+    val resolvedStroke = strokeWidth ?: when {
+        size >= 90.dp -> 5.dp
+        size >= 64.dp -> 4.dp
+        else -> 2.5.dp
+    }
+    val large = size >= 64.dp
+    Box(modifier.size(size), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val stroke = resolvedStroke.toPx()
+            val inset = stroke / 2f + 1.dp.toPx()
+            val arcSize = Size(this.size.width - inset * 2f, this.size.height - inset * 2f)
+            val topLeft = Offset(inset, inset)
+            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+            val radius = this.size.minDimension / 2f
+            // Layered translucent rings fake a soft halo without a blur pass.
+            drawCircle(
+                color = GoldHi.copy(alpha = 0.05f + 0.07f * pulse),
+                radius = radius * (0.86f + 0.04f * pulse),
+                center = center
+            )
+            drawCircle(
+                color = GoldHi.copy(alpha = 0.035f + 0.045f * pulse),
+                radius = radius * 0.98f,
+                center = center
+            )
+            drawCircle(
+                color = Gold.copy(alpha = 0.10f),
+                radius = radius * 0.86f,
+                center = center
+            )
+            drawCircle(
+                color = GoldLine.copy(alpha = 0.8f),
+                radius = radius * 0.72f,
+                center = center,
+                style = Stroke(1.dp.toPx())
+            )
+            if (large) {
+                repeat(12) { i ->
+                    val angle = Math.toRadians((i * 30f - 90f).toDouble())
+                    val dirX = cos(angle).toFloat()
+                    val dirY = sin(angle).toFloat()
+                    val inner = radius * 0.82f
+                    val outer = radius * 0.89f
+                    drawLine(
+                        color = if (i == 0 && shown > 0f) GoldHi else GoldLine.copy(alpha = 0.85f),
+                        start = Offset(center.x + dirX * inner, center.y + dirY * inner),
+                        end = Offset(center.x + dirX * outer, center.y + dirY * outer),
+                        strokeWidth = 1.2.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+            drawArc(
+                color = GoldLine.copy(alpha = 0.55f),
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(stroke, cap = StrokeCap.Round)
+            )
+            if (motion) {
+                val halo = GoldHi.copy(alpha = 0.07f + 0.12f * pulse)
+                drawArc(
+                    color = halo,
+                    startAngle = -90f + rotation,
+                    sweepAngle = 84f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke * 2.4f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = GoldHi.copy(alpha = 0.22f + 0.36f * pulse),
+                    startAngle = -90f + rotation,
+                    sweepAngle = 68f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
+            }
+            if (shown > 0f) {
+                val brush = Brush.sweepGradient(
+                    colors = listOf(Gold, GoldHi, Gold, GoldHi),
+                    center = center
+                )
+                drawArc(
+                    color = GoldHi.copy(alpha = 0.08f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * shown,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke * 1.8f, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    brush = brush,
+                    startAngle = -90f,
+                    sweepAngle = 360f * shown,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
+                val tipAngle = Math.toRadians((-90f + 360f * shown).toDouble())
+                val tipRadius = arcSize.width / 2f
+                val tip = Offset(
+                    center.x + cos(tipAngle).toFloat() * tipRadius,
+                    center.y + sin(tipAngle).toFloat() * tipRadius
+                )
+                drawCircle(GoldHi.copy(alpha = 0.16f + 0.14f * pulse), radius = stroke * 2.1f, center = tip)
+                drawCircle(GoldHi.copy(alpha = 0.9f), radius = stroke * 0.95f, center = tip)
+                drawCircle(GoldHi, radius = stroke * 0.55f, center = tip)
+            }
+        }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val shownLabel = label ?: "$percent%"
             Text(
-                text = label ?: "${(shown * 100f).roundToInt()}%",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = if (large) 17.sp else 9.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.sp
-                ),
+                text = shownLabel,
+                style = if (large) {
+                    MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = Cinzel,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = if (size >= 96.dp) 24.sp else 19.sp,
+                        lineHeight = if (size >= 96.dp) 26.sp else 21.sp
+                    )
+                } else {
+                    MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (size >= 48.dp) 17.sp else 9.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.sp
+                    )
+                },
                 color = GoldHi,
                 maxLines = 1
             )
-            if (sublabel != null) {
+            if (!sublabel.isNullOrBlank()) {
                 Text(
                     text = sublabel.uppercase(),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 7.sp,
+                        fontSize = if (large) 6.5.sp else 7.sp,
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
@@ -294,6 +454,44 @@ fun ProgressRing(
             }
         }
     }
+}
+
+@Composable
+fun ProgressRing(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp,
+    strokeWidth: Dp = 3.dp,
+    label: String? = null,
+    sublabel: String? = null
+) {
+    GlowRingGauge(
+        progress = progress,
+        modifier = modifier,
+        size = size,
+        strokeWidth = strokeWidth,
+        label = label,
+        sublabel = sublabel
+    )
+}
+
+@Composable
+fun GraceRingGauge(
+    progress: Float,
+    percent: Int,
+    gaugeSize: Dp,
+    compact: Boolean,
+    modifier: Modifier = Modifier,
+    sublabel: String = "SLAIN"
+) {
+    GlowRingGauge(
+        progress = progress,
+        modifier = modifier,
+        size = gaugeSize,
+        strokeWidth = if (compact) 4.dp else 5.dp,
+        percent = percent,
+        sublabel = sublabel
+    )
 }
 
 @Composable

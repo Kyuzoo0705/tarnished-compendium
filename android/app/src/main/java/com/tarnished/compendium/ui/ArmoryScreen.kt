@@ -5,7 +5,13 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -52,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -59,10 +66,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -87,6 +97,7 @@ import com.tarnished.compendium.domain.ArmoryFilters
 import com.tarnished.compendium.domain.HuntRules
 import com.tarnished.compendium.domain.Page
 import com.tarnished.compendium.domain.formatStat
+import kotlin.math.roundToInt
 
 private val ATTACK_LABELS = listOf("Physical", "Magic", "Fire", "Lightning", "Holy", "Critical")
 private val DEFENSE_LABELS = listOf("Physical", "Magic", "Fire", "Lightning", "Holy", "Guard Boost")
@@ -208,6 +219,7 @@ fun ArmoryScreen(
                 vm = vm,
                 categories = categories,
                 filteredCount = filtered.size,
+                kindTotal = items.size,
                 showingSets = showingSets,
                 itemPage = itemPage,
                 setPage = setPage,
@@ -241,6 +253,7 @@ fun ArmoryScreen(
             vm = vm,
             categories = categories,
             filteredCount = filtered.size,
+            kindTotal = items.size,
             showingSets = showingSets,
             itemPage = itemPage,
             setPage = setPage,
@@ -267,14 +280,14 @@ private fun ArmoryListPane(
     vm: CompendiumViewModel,
     categories: List<String>,
     filteredCount: Int,
+    kindTotal: Int,
     showingSets: Boolean,
     itemPage: Page<GearItem>?,
     setPage: Page<ArmorSetGroup>?,
     dualPane: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val listState = rememberLazyListState()
-    val gridState = rememberLazyGridState()
+    val motion = LocalMotionEnabled.current
     val compact = LocalCompactMode.current
     var filtersOpen by rememberSaveable { mutableStateOf(false) }
     val hasFilters = state.armQuery.isNotBlank() || state.armCat != "all" ||
@@ -292,14 +305,11 @@ private fun ArmoryListPane(
         state.armFavouritesOnly,
         state.armLoadoutId != "all"
     ).count { it }
-    LaunchedEffect(
+    val listResetKey = listOf<Any>(
         state.armPage, state.armPageSize, state.armQuery, state.armCat, state.armDlc,
         state.armScaling, state.armReqAttr, state.armReqMin, state.armStatus, state.armWeight,
         state.armFavouritesOnly, state.armLoadoutId, state.armKind, state.armorView, state.armView
-    ) {
-        if (listState.firstVisibleItemIndex > 0) listState.scrollToItem(0)
-        if (gridState.firstVisibleItemIndex > 0) gridState.scrollToItem(0)
-    }
+    )
 
     val catOptions = remember(categories) {
         listOf("all" to "All categories") + categories.map { it to it }
@@ -333,6 +343,16 @@ private fun ArmoryListPane(
                 .padding(horizontal = 14.dp)
         ) {
             Spacer(Modifier.height(8.dp))
+            ArmoryHero(
+                kindName = kindLabel(state.armKind),
+                kindTotal = kindTotal,
+                filteredCount = filteredCount,
+                hasFilters = hasFilters,
+                favourites = state.favourites.size,
+                loadouts = state.loadouts.size,
+                compact = compact
+            )
+            Spacer(Modifier.height(10.dp))
             SearchField(
                 value = state.armQuery,
                 onValueChange = vm::setArmQuery,
@@ -536,53 +556,66 @@ private fun ArmoryListPane(
                 )
             }
         } else if (showingSets && setPage != null) {
-            if (state.armView == "grid") {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-                ) {
-                    gridItems(setPage.items, key = { "set-${it.name}" }) { group ->
-                        ArmorSetTile(
-                            group = group,
-                            selectedId = if (dualPane) state.selectedItemId else null,
-                            onPieceClick = { item ->
-                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
-                            }
-                        )
+            // Fresh list state per page/filter swap resets scroll before new items compose,
+            // so animated items never inherit the old scroll offset or leave ghost layers.
+            key(listResetKey) {
+                if (state.armView == "grid") {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = rememberLazyGridState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                    ) {
+                        gridItems(setPage.items, key = { "set-${it.name}" }) { group ->
+                            ArmorSetTile(
+                                group = group,
+                                selectedId = if (dualPane) state.selectedItemId else null,
+                                onPieceClick = { item ->
+                                    if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                                }
+                            )
+                        }
                     }
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(setPage.items, key = { "set-${it.name}" }) { group ->
-                        ArmorSetCard(
-                            group = group,
-                            selectedId = if (dualPane) state.selectedItemId else null,
-                            onPieceClick = { item ->
-                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
-                            },
-                            modifier = Modifier.widthIn(max = 760.dp),
-                            compact = state.armView == "list"
-                        )
+                } else {
+                    LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(setPage.items, key = { "set-${it.name}" }) { group ->
+                            val enterModifier = if (motion) {
+                                Modifier.animateItem(
+                                    fadeInSpec = tween(220),
+                                    placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                    fadeOutSpec = tween(150)
+                                )
+                            } else {
+                                Modifier
+                            }
+                            ArmorSetCard(
+                                group = group,
+                                selectedId = if (dualPane) state.selectedItemId else null,
+                                onPieceClick = { item ->
+                                    if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                                },
+                                modifier = Modifier.widthIn(max = 760.dp).then(enterModifier),
+                                compact = state.armView == "list"
+                            )
+                        }
                     }
                 }
             }
@@ -592,78 +625,89 @@ private fun ArmoryListPane(
                 onPageSize = vm::setArmPageSize
             )
         } else if (itemPage != null) {
-            when (state.armView) {
-                "list" -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(itemPage.items, key = { it.id }) { item ->
-                        GearListRow(
-                            item = item,
-                            selected = dualPane && state.selectedItemId == item.id,
-                            isFavourite = item.id in state.favourites,
-                            onToggleFavourite = { vm.toggleFavourite(item.id) },
-                            onClick = {
-                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
-                            },
-                            modifier = Modifier.widthIn(max = 760.dp)
-                        )
+            key(listResetKey) {
+                when (state.armView) {
+                    "list" -> LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(itemPage.items, key = { it.id }) { item ->
+                            GearListRow(
+                                item = item,
+                                selected = dualPane && state.selectedItemId == item.id,
+                                isFavourite = item.id in state.favourites,
+                                onToggleFavourite = { vm.toggleFavourite(item.id) },
+                                onClick = {
+                                    if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                                },
+                                modifier = Modifier.widthIn(max = 760.dp)
+                            )
+                        }
                     }
-                }
-                "grid" -> LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    state = gridState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
-                ) {
-                    gridItems(itemPage.items, key = { it.id }) { item ->
-                        GearGridTile(
-                            item = item,
-                            selected = dualPane && state.selectedItemId == item.id,
-                            onClick = {
-                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                    "grid" -> LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        state = rememberLazyGridState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                    ) {
+                        gridItems(itemPage.items, key = { it.id }) { item ->
+                            GearGridTile(
+                                item = item,
+                                selected = dualPane && state.selectedItemId == item.id,
+                                onClick = {
+                                    if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                                }
+                            )
+                        }
+                    }
+                    else -> LazyColumn(
+                        state = rememberLazyListState(),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (compact) 3.dp else 6.dp,
+                            bottom = if (compact) 12.dp else 16.dp
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        items(itemPage.items, key = { it.id }) { item ->
+                            val enterModifier = if (motion) {
+                                Modifier.animateItem(
+                                    fadeInSpec = tween(220),
+                                    placementSpec = spring(dampingRatio = 0.8f, stiffness = 380f),
+                                    fadeOutSpec = tween(150)
+                                )
+                            } else {
+                                Modifier
                             }
-                        )
-                    }
-                }
-                else -> LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(
-                        start = 14.dp,
-                        end = 14.dp,
-                        top = if (compact) 3.dp else 6.dp,
-                        bottom = if (compact) 12.dp else 16.dp
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    items(itemPage.items, key = { it.id }) { item ->
-                        GearCard(
-                            item = item,
-                            selected = dualPane && state.selectedItemId == item.id,
-                            isFavourite = item.id in state.favourites,
-                            onToggleFavourite = { vm.toggleFavourite(item.id) },
-                            onClick = {
-                                if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
-                            },
-                            modifier = Modifier.widthIn(max = 760.dp)
-                        )
+                            GearCard(
+                                item = item,
+                                selected = dualPane && state.selectedItemId == item.id,
+                                isFavourite = item.id in state.favourites,
+                                onToggleFavourite = { vm.toggleFavourite(item.id) },
+                                onClick = {
+                                    if (dualPane) vm.selectItem(item.id) else vm.openItemOverlay(item.id)
+                                },
+                                modifier = Modifier.widthIn(max = 760.dp).then(enterModifier)
+                            )
+                        }
                     }
                 }
             }
@@ -673,6 +717,214 @@ private fun ArmoryListPane(
                 onPageSize = vm::setArmPageSize
             )
         }
+    }
+}
+
+@Composable
+private fun ArmoryHero(
+    kindName: String,
+    kindTotal: Int,
+    filteredCount: Int,
+    hasFilters: Boolean,
+    favourites: Int,
+    loadouts: Int,
+    compact: Boolean
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val motion = LocalMotionEnabled.current
+    val glint = if (motion) {
+        val transition = rememberInfiniteTransition(label = "armoryHeroGlint")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(5600, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "armoryHeroGlintValue"
+        )
+        value
+    } else {
+        0.35f
+    }
+    val fraction = if (kindTotal > 0) filteredCount.toFloat() / kindTotal else 0f
+    val percent = (fraction.coerceIn(0f, 1f) * 100f).roundToInt()
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .panel(
+                shape = shape,
+                background = Brush.linearGradient(listOf(PanelTop, Umber, Panel)),
+                borderColor = Gold.copy(alpha = 0.34f)
+            )
+            .drawBehind {
+                val w = size.width
+                val h = size.height
+                val hair = 1.dp.toPx()
+                val center = Offset(w * 0.90f, h * 0.10f)
+                drawCircle(
+                    color = Gold.copy(alpha = 0.10f),
+                    radius = h * 0.95f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = Gold.copy(alpha = 0.07f),
+                    radius = h * 0.66f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawCircle(
+                    color = GoldHi.copy(alpha = 0.10f),
+                    radius = h * 0.38f,
+                    center = center,
+                    style = Stroke(hair)
+                )
+                drawLine(
+                    color = Gold.copy(alpha = 0.08f),
+                    start = Offset(0f, h),
+                    end = Offset(w * 0.58f, 0f),
+                    strokeWidth = hair
+                )
+                drawLine(
+                    color = Gold.copy(alpha = 0.06f),
+                    start = Offset(w * 0.34f, 0f),
+                    end = Offset(w * 0.92f, h),
+                    strokeWidth = hair
+                )
+                drawLine(
+                    brush = Brush.horizontalGradient(
+                        listOf(Color.Transparent, GoldHi.copy(alpha = 0.72f), Color.Transparent)
+                    ),
+                    start = Offset(0f, 0f),
+                    end = Offset(w, 0f),
+                    strokeWidth = hair
+                )
+                if (motion) {
+                    val span = w * 0.34f
+                    val x = -span + (w + span) * glint
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                GoldHi.copy(alpha = 0.55f),
+                                Color.Transparent
+                            ),
+                            startX = x,
+                            endX = x + span
+                        ),
+                        start = Offset(x, 1.5.dp.toPx()),
+                        end = Offset(x + span, 1.5.dp.toPx()),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
+            }
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (compact) 10.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
+        ) {
+            GraceRingGauge(
+                progress = fraction,
+                percent = percent,
+                gaugeSize = if (compact) 76.dp else 92.dp,
+                compact = compact,
+                sublabel = "SHOWN"
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_armory),
+                        contentDescription = null,
+                        tint = Gold,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = "THE ARSENAL",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 8.sp,
+                            lineHeight = 11.sp,
+                            letterSpacing = 1.6.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = Gold,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = kindName,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = Cinzel,
+                        fontSize = if (compact) 18.sp else 22.sp,
+                        lineHeight = if (compact) 21.sp else 25.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = GoldHi,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = when {
+                        kindTotal == 0 -> "Nothing catalogued yet."
+                        hasFilters -> "$filteredCount of $kindTotal ${kindName.lowercase()} match your filters."
+                        else -> "$kindTotal ${kindName.lowercase()} catalogued in the vault, ready to compare."
+                    },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = if (compact) 10.5.sp else 11.5.sp,
+                        lineHeight = if (compact) 14.sp else 15.5.sp
+                    ),
+                    color = BoneDim,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.height(if (compact) 4.dp else 6.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    ArmoryHeroMeta(iconRes = R.drawable.ic_star, text = "$favourites favourites")
+                    Box(
+                        Modifier
+                            .size(3.dp)
+                            .clip(CircleShape)
+                            .background(GoldLine)
+                    )
+                    ArmoryHeroMeta(iconRes = R.drawable.ic_armory, text = "$loadouts loadouts")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArmoryHeroMeta(iconRes: Int, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = Gold,
+            modifier = Modifier.size(10.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 9.sp,
+                letterSpacing = 0.4.sp
+            ),
+            color = Ash,
+            maxLines = 1
+        )
     }
 }
 
