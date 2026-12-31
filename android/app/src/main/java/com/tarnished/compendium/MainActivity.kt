@@ -15,6 +15,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import com.tarnished.compendium.ui.AppRoot
 import com.tarnished.compendium.ui.CompendiumTheme
+import com.tarnished.compendium.ui.applyDisplayMode
 
 class MainActivity : ComponentActivity() {
     private val viewModel: CompendiumViewModel by viewModels()
@@ -31,6 +32,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.Light -> false
                 ThemeMode.Adaptive -> isSystemInDarkTheme()
                 ThemeMode.Dark -> true
+            }
+            LaunchedEffect(state.frameRate) {
+                val result = applyDisplayMode(this@MainActivity, state.frameRate)
+                viewModel.updateDisplayInfo(
+                    currentHz = result.summary.currentHz,
+                    maxHz = result.summary.maxHz,
+                    supports120 = result.supports120
+                )
             }
             LaunchedEffect(dark) {
                 enableEdgeToEdge(

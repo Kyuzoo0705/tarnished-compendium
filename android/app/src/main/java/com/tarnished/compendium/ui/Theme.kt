@@ -19,8 +19,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +32,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tarnished.compendium.R
 import com.tarnished.compendium.data.WallpaperOptions
@@ -180,15 +184,18 @@ val Jost = FontFamily(
     Font(R.font.jost_semibold, FontWeight.SemiBold)
 )
 
-val Garamond = FontFamily(
-    Font(R.font.ebgaramond_regular, FontWeight.Normal),
-    Font(R.font.ebgaramond_medium, FontWeight.Medium),
-    Font(R.font.ebgaramond_semibold, FontWeight.SemiBold)
+/** IM Fell English for lore and prose; regular and italic are bundled. */
+val Fell = FontFamily(
+    Font(R.font.imfell_regular, FontWeight.Normal),
+    Font(R.font.imfell_regular, FontWeight.Medium),
+    Font(R.font.imfell_regular, FontWeight.SemiBold),
+    Font(R.font.imfell_regular, FontWeight.Bold)
 )
 
-val GaramondItalic = FontFamily(
-    Font(R.font.ebgaramond_italic, FontWeight.Normal, FontStyle.Italic),
-    Font(R.font.ebgaramond_italic_semibold, FontWeight.SemiBold, FontStyle.Italic)
+val FellItalic = FontFamily(
+    Font(R.font.imfell_italic, FontWeight.Normal, FontStyle.Italic),
+    Font(R.font.imfell_italic, FontWeight.Medium, FontStyle.Italic),
+    Font(R.font.imfell_italic, FontWeight.SemiBold, FontStyle.Italic)
 )
 
 private val AppTypography = Typography(
@@ -256,9 +263,14 @@ fun CompendiumBackground(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var bitmap by remember(wallpaper, revision) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(wallpaper, revision) {
-        bitmap = if (wallpaper == WallpaperOptions.CUSTOM) {
+    val effective = if (wallpaper == WallpaperOptions.LEGACY_DEFAULT || wallpaper.isBlank()) {
+        WallpaperOptions.DEFAULT
+    } else {
+        wallpaper
+    }
+    var bitmap by remember(effective, revision) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(effective, revision) {
+        bitmap = if (effective == WallpaperOptions.CUSTOM) {
             withContext(Dispatchers.IO) {
                 loadWallpaperBitmap(customWallpaperFile(context.applicationContext))
             }
@@ -266,12 +278,12 @@ fun CompendiumBackground(
             null
         }
     }
-    if (wallpaper in WallpaperOptions.PRESETS) {
-        PresetWallpaper(wallpaper = wallpaper, modifier = modifier)
+    if (effective in WallpaperOptions.PRESETS) {
+        PresetWallpaper(wallpaper = effective, modifier = modifier)
         return
     }
     Box(modifier = modifier.background(ScreenBrush)) {
-        if (wallpaper == WallpaperOptions.CUSTOM) {
+        if (effective == WallpaperOptions.CUSTOM) {
             val bmp = bitmap
             if (bmp != null) {
                 Image(
@@ -298,6 +310,7 @@ private fun PresetWallpaper(
         if (bitmap == null) bitmap = AssetImageCache.load(context.applicationContext, path)
     }
     val fallback = when (wallpaper) {
+        WallpaperOptions.GRACE -> Brush.verticalGradient(listOf(Color(0xFF241A10), Color(0xFF15100A), Color(0xFF090705)))
         "erdtree" -> Brush.verticalGradient(listOf(Color(0xFF2A2110), Color(0xFF15100A), Color(0xFF090705)))
         "crimson" -> Brush.verticalGradient(listOf(Color(0xFF24110F), Color(0xFF120B09), Color(0xFF080605)))
         else -> Brush.verticalGradient(listOf(Color(0xFF101827), Color(0xFF0B111A), Color(0xFF07080B)))
@@ -325,3 +338,87 @@ private fun loadWallpaperBitmap(file: java.io.File): Bitmap? = runCatching {
     val opts = BitmapFactory.Options().apply { inSampleSize = sample }
     BitmapFactory.decodeFile(file.absolutePath, opts)
 }.getOrNull()
+
+
+/** Procedural concentric arcs and fine hatch for the boss dossier surface. */
+fun Modifier.dossierBackdrop(): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    val hair = 1.dp.toPx()
+    val arcColor = Gold.copy(alpha = if (IsDarkTheme) 0.11f else 0.10f)
+    val hatchColor = Gold.copy(alpha = if (IsDarkTheme) 0.06f else 0.055f)
+    val center = Offset(w * 0.94f, h * 0.06f)
+    val base = minOf(w, h)
+    for (i in 0 until 5) {
+        val radius = base * (0.16f + i * 0.115f)
+        drawCircle(arcColor, radius = radius, center = center, style = Stroke(hair))
+    }
+    val step = 14.dp.toPx()
+    val span = 220.dp.toPx()
+    var x = -span
+    while (x < w * 0.45f) {
+        drawLine(
+            color = hatchColor,
+            start = Offset(x, h),
+            end = Offset(x + span, h - span),
+            strokeWidth = hair
+        )
+        x += step
+    }
+}
+
+/** Procedural concentric rings and soft hatch for the Settings overlay. */
+fun Modifier.settingsBackdrop(): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    val hair = 1.dp.toPx()
+    val arcColor = Gold.copy(alpha = if (IsDarkTheme) 0.12f else 0.11f)
+    val hatchColor = Gold.copy(alpha = if (IsDarkTheme) 0.055f else 0.05f)
+    val center = Offset(w * 0.06f, h * 0.12f)
+    val base = w * 0.9f
+    for (i in 0 until 4) {
+        val radius = base * (0.25f + i * 0.18f)
+        drawCircle(arcColor, radius = radius, center = center, style = Stroke(hair))
+    }
+    val step = 11.dp.toPx()
+    var x = w * 0.55f
+    while (x < w + 40.dp.toPx()) {
+        drawLine(
+            color = hatchColor,
+            start = Offset(x, 0f),
+            end = Offset(x - 46.dp.toPx(), 110.dp.toPx()),
+            strokeWidth = hair
+        )
+        x += step
+    }
+}
+
+/** Procedural hatch and concentric arcs for the Armory surface. */
+fun Modifier.armoryBackdrop(): Modifier = drawBehind {
+    val w = size.width
+    val h = size.height
+    val hair = 1.dp.toPx()
+    val hatchColor = Gold.copy(alpha = if (IsDarkTheme) 0.045f else 0.04f)
+    val arcColor = Gold.copy(alpha = if (IsDarkTheme) 0.10f else 0.09f)
+    val step = 18.dp.toPx()
+    var x = -h
+    while (x < w) {
+        drawLine(
+            color = hatchColor,
+            start = Offset(x, 0f),
+            end = Offset(x + h, h),
+            strokeWidth = hair
+        )
+        x += step
+    }
+    val center = Offset(w * 0.08f, h * 0.22f)
+    val base = minOf(w, h)
+    for (i in 0 until 3) {
+        drawCircle(
+            color = arcColor,
+            radius = base * (0.34f + i * 0.17f),
+            center = center,
+            style = Stroke(hair)
+        )
+    }
+}

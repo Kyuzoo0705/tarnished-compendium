@@ -199,6 +199,70 @@ class FiltersTest {
     }
 
     @Test
+    fun armoryAdvancedFiltersCombine() {
+        val items = listOf(
+            GearItem(
+                id = "w1", kind = "weapons", name = "Bleed Blade", category = "Curved Swords",
+                dlc = false, weight = 4.0,
+                scaling = listOf("DEX" to "B", "ARC" to "D"),
+                requirements = listOf("STR" to 10, "DEX" to 18),
+                passive = "Causes blood loss buildup"
+            ),
+            GearItem(
+                id = "w2", kind = "weapons", name = "Heavy Maul", category = "Hammers",
+                dlc = true, weight = 12.5,
+                scaling = listOf("STR" to "A"),
+                requirements = listOf("STR" to 30)
+            ),
+            GearItem(
+                id = "w3", kind = "weapons", name = "Glintstone Staff", category = "Glintstone Staves",
+                dlc = false, weight = 2.5,
+                scaling = listOf("INT" to "S"),
+                requirements = listOf("INT" to 28),
+                passive = "Causes frostbite buildup"
+            )
+        )
+        fun ids(
+            scaling: String = "all",
+            reqAttr: String = "all",
+            reqMin: Int = 0,
+            status: String = "all",
+            weightBand: String = "all",
+            favouritesOnly: Boolean = false,
+            favourites: Set<String> = emptySet(),
+            loadoutItems: Set<String>? = null
+        ) = ArmoryFilters.apply(
+            items = items,
+            query = "",
+            category = "all",
+            dlc = "all",
+            scaling = scaling,
+            reqAttr = reqAttr,
+            reqMin = reqMin,
+            status = status,
+            weightBand = weightBand,
+            favouritesOnly = favouritesOnly,
+            favourites = favourites,
+            loadoutItems = loadoutItems
+        ).map { it.id }
+
+        assertEquals(listOf("w1"), ids(scaling = "DEX"))
+        assertEquals(listOf("w2"), ids(scaling = "STR"))
+        assertEquals(listOf("w3"), ids(scaling = "INT", reqAttr = "INT", reqMin = 28))
+        assertTrue(ids(reqAttr = "INT", reqMin = 30).isEmpty())
+        assertEquals(listOf("w2"), ids(reqMin = 30))
+        assertEquals(listOf("w1"), ids(status = "Blood loss"))
+        assertEquals(listOf("w3"), ids(status = "Frostbite"))
+        assertEquals(listOf("w1", "w3"), ids(weightBand = "light"))
+        assertTrue(ids(weightBand = "medium").isEmpty())
+        assertEquals(listOf("w2"), ids(weightBand = "heavy"))
+        assertEquals(listOf("w1"), ids(favouritesOnly = true, favourites = setOf("w1")))
+        assertEquals(listOf("w2", "w3"), ids(loadoutItems = setOf("w2", "w3")))
+        assertTrue(ids(loadoutItems = emptySet()).isEmpty())
+        assertEquals(3, ids(loadoutItems = null).size)
+    }
+
+    @Test
     fun formatsNumbersAndStats() {
         assertEquals("0", formatNumber(0))
         assertEquals("3,200", formatNumber(3200))

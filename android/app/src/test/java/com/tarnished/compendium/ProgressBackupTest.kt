@@ -1,6 +1,9 @@
 package com.tarnished.compendium
 
+import com.tarnished.compendium.data.ArmoryLoadout
 import com.tarnished.compendium.data.ProgressBackup
+import com.tarnished.compendium.domain.HuntEvent
+import com.tarnished.compendium.domain.HuntHistory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -178,5 +181,83 @@ class ProgressBackupTest {
         ).getOrThrow()
         assertTrue(decoded.killed.isEmpty())
         assertTrue(decoded.deaths.isEmpty())
+    }
+
+    @Test
+    fun roundTripPreservesVersionThreeFields() {
+        val events = listOf(
+            HuntEvent(at = 1000L, kind = HuntHistory.KIND_KILL, bossId = "r001"),
+            HuntEvent(at = 2000L, kind = HuntHistory.KIND_DEATH, bossId = "r001", delta = 2),
+            HuntEvent(at = 3000L, kind = HuntHistory.KIND_DEATH, bossId = "other", delta = 1)
+        )
+        val json = ProgressBackup.encode(
+            killed = setOf("r001"),
+            deaths = mapOf("r001" to 2),
+            transitionPreset = "Custom",
+            transitionDurationMs = 420,
+            transitionDistanceDp = 64,
+            transitionFade = false,
+            frameRate = "120",
+            huntEvents = events,
+            favourites = setOf("w1"),
+            loadouts = listOf(ArmoryLoadout("l1", "Boss run", listOf("w1", "w2")))
+        )
+        assertEquals(3, org.json.JSONObject(json).getInt("version"))
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals("Custom", decoded.settings.transitionPreset)
+        assertEquals(420, decoded.settings.transitionDurationMs)
+        assertEquals(64, decoded.settings.transitionDistanceDp)
+        assertEquals(false, decoded.settings.transitionFade)
+        assertEquals("120", decoded.settings.frameRate)
+        assertEquals(events, decoded.huntEvents)
+        assertEquals(setOf("w1"), decoded.favourites)
+        assertEquals(1, decoded.loadouts.size)
+        assertEquals("Boss run", decoded.loadouts.single().name)
+        assertEquals(listOf("w1", "w2"), decoded.loadouts.single().itemIds)
+    }
+
+    @Test
+    fun decodeValidatesVersionThreeFields() {
+        val json = """
+            {
+              "app":"tarnished-compendium",
+              "version":3,
+              "killed":[],
+              "settings":{
+                "wallpaper":"grace",
+                "transitionPreset":"Warp",
+                "transitionDurationMs":9999,
+                "transitionDistanceDp":-1,
+                "frameRate":"144"
+              },
+              "huntEvents":[
+                {"at":1000,"kind":"kill","bossId":"r001"},
+                {"at":1001,"kind":"kill","bossId":"ghost"},
+                {"at":1002,"kind":"dance","bossId":"r001"},
+                {"at":0,"kind":"death","bossId":null}
+              ],
+              "favourites":["w1", 4, ""],
+              "loadouts":[{"id":"l1","name":"Set","items":["w1","w2",3]}]
+            }
+        """.trimIndent()
+        val decoded = ProgressBackup.decode(json, ids).getOrThrow()
+        assertEquals("grace", decoded.settings.wallpaper)
+        assertNull(decoded.settings.transitionPreset)
+        assertNull(decoded.settings.transitionDurationMs)
+        assertNull(decoded.settings.transitionDistanceDp)
+        assertNull(decoded.settings.frameRate)
+        assertEquals(1, decoded.huntEvents.size)
+        assertEquals("r001", decoded.huntEvents.single().bossId)
+        assertEquals(setOf("w1"), decoded.favourites)
+        assertEquals(listOf("w1", "w2"), decoded.loadouts.single().itemIds)
+    }
+
+    @Test
+    fun decodeAcceptsLegacyDefaultWallpaperId() {
+        val decoded = ProgressBackup.decode(
+            """{"app":"tarnished-compendium","version":2,"killed":[],"settings":{"wallpaper":"default"}}""",
+            ids
+        ).getOrThrow()
+        assertEquals("default", decoded.settings.wallpaper)
     }
 }

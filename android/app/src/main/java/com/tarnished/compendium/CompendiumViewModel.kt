@@ -5,6 +5,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.tarnished.compendium.data.ArmoryLoadout
 import com.tarnished.compendium.data.BackupProgress
 import com.tarnished.compendium.data.CompendiumData
 import com.tarnished.compendium.data.CompendiumRepository
@@ -12,7 +13,13 @@ import com.tarnished.compendium.data.HuntStore
 import com.tarnished.compendium.data.ProgressBackup
 import com.tarnished.compendium.data.WallpaperOptions
 import com.tarnished.compendium.data.customWallpaperFile
+import com.tarnished.compendium.domain.CustomTransition
+import com.tarnished.compendium.domain.DisplayModeRules
+import com.tarnished.compendium.domain.HuntEvent
+import com.tarnished.compendium.domain.HuntHistory
 import com.tarnished.compendium.domain.HuntRules
+import com.tarnished.compendium.domain.TransitionPreset
+import com.tarnished.compendium.domain.TransitionRules
 import com.tarnished.compendium.domain.formatNumber
 import kotlinx.coroutines.launch
 
@@ -60,6 +67,15 @@ data class UiState(
     val armQuery: String = "",
     val armCat: String = "all",
     val armDlc: String = "all",
+    val armScaling: String = "all",
+    val armReqAttr: String = "all",
+    val armReqMin: Int = 0,
+    val armStatus: String = "all",
+    val armWeight: String = "all",
+    val armFavouritesOnly: Boolean = false,
+    val armLoadoutId: String = "all",
+    val favourites: Set<String> = emptySet(),
+    val loadouts: List<ArmoryLoadout> = emptyList(),
     val armPage: Int = 1,
     val armPageSize: Int = HuntRules.DEFAULT_PAGE_SIZE,
     val selectedBossId: String? = null,
@@ -70,7 +86,7 @@ data class UiState(
     val atlasWholeMap: Boolean = false,
     val atlasMaster: String = "M00",
     val atlasPinId: String? = null,
-    val navStyle: NavStyle = NavStyle.Pill,
+    val navStyle: NavStyle = NavStyle.CrownGlass,
     val animations: Boolean = true,
     val haptics: Boolean = true,
     val hideSlain: Boolean = false,
@@ -90,8 +106,26 @@ data class UiState(
     val layoutFoes: String = "auto",
     val layoutAtlas: String = "auto",
     val layoutArmory: String = "auto",
-    val layoutHunt: String = "auto"
+    val layoutHunt: String = "auto",
+    val transitionPreset: TransitionPreset = TransitionPreset.Match,
+    val customTransition: CustomTransition = CustomTransition(),
+    val frameRate: String = DisplayModeRules.AUTO,
+    val displayHz: Int = 0,
+    val displayMaxHz: Int = 0,
+    val displaySupports120: Boolean = false,
+    val huntEvents: List<HuntEvent> = emptyList(),
+    val canUndo: Boolean = false,
+    val undoLabel: String? = null
 )
+
+private data class HuntSnapshot(
+    val killed: Set<String>,
+    val deaths: Map<String, Int>,
+    val announcedTitle: Int?,
+    val huntEvents: List<HuntEvent>
+)
+
+private data class UndoEntry(val label: String, val snapshot: HuntSnapshot)
 
 class CompendiumViewModel(application: Application) : AndroidViewModel(application) {
     private val app = application
@@ -99,6 +133,7 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     private val store = HuntStore(application)
     private val _ui = mutableStateOf(UiState())
     val ui: State<UiState> = _ui
+    private val undoStack = mutableListOf<UndoEntry>()
 
     init {
         load()
@@ -119,12 +154,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         .takeIf { it in HuntRules.PAGE_SIZE_OPTIONS } ?: HuntRules.DEFAULT_PAGE_SIZE
                     val navStyle = NavStyle.entries.firstOrNull {
                         it.name.equals(store.loadNavStyle(), ignoreCase = true)
-                    } ?: NavStyle.Pill
+                    } ?: NavStyle.CrownGlass
                     val startTab = AppTab.entries.firstOrNull {
                         it.name.equals(store.loadStartTab(), ignoreCase = true)
                     } ?: AppTab.Foes
                     val storedWallpaper = store.loadWallpaper()
                     val wallpaper = when {
+                        storedWallpaper == WallpaperOptions.LEGACY_DEFAULT -> WallpaperOptions.DEFAULT
                         storedWallpaper in WallpaperOptions.BACKUP_IDS -> storedWallpaper
                         storedWallpaper == WallpaperOptions.CUSTOM &&
                             customWallpaperFile(app).exists() -> WallpaperOptions.CUSTOM
@@ -139,7 +175,31 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                     val density = store.loadDensity().takeIf { it in ProgressBackup.DENSITIES } ?: "comfortable"
                     fun layout(screen: String) = store.loadScreenLayout(screen)
                         .takeIf { it in ProgressBackup.SCREEN_LAYOUTS } ?: "auto"
+                    val transitionPreset = TransitionRules.parsePreset(store.loadTransitionPreset())
+                        ?: TransitionPreset.Match
+                    val customTransition = CustomTransition(
+                        durationMs = TransitionRules.sanitizeDuration(store.loadTransitionDuration()),
+                        distanceDp = TransitionRules.sanitizeDistance(store.loadTransitionDistance()),
+                        fade = store.loadTransitionFade()
+                    )
+                    val frameRate = store.loadFrameRate()
+                        .takeIf { it in DisplayModeRules.MODES } ?: DisplayModeRules.AUTO
+                    val favourites = store.loadFavourites().filter { data.gearById.containsKey(it) }.toSet()
+                    val loadouts = store.loadLoadouts().map { loadout ->
+                        loadout.copy(itemIds = loadout.itemIds.filter { data.gearById.containsKey(it) })
+                    }
+                    val huntEvents = store.loadHuntEvents().mapNotNull { event ->
+                        val bossId = event.bossId
+                        when {
+                            event.kind == HuntHistory.KIND_DEATH && bossId == null -> event
+                            event.kind == HuntHistory.KIND_DEATH && bossId == HuntRules.OTHER_DEATH_ID -> event
+                            bossId != null && data.bossById.containsKey(bossId) && event.kind != HuntHistory.KIND_DEATH -> event
+                            bossId != null && data.bossById.containsKey(bossId) && event.kind == HuntHistory.KIND_DEATH -> event
+                            else -> null
+                        }
+                    }
                     val initialLoad = _ui.value.data == null
+                    undoStack.clear()
                     _ui.value = _ui.value.copy(
                         loading = false,
                         error = null,
@@ -167,7 +227,15 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
                         layoutFoes = layout("foes"),
                         layoutAtlas = layout("atlas"),
                         layoutArmory = layout("armory"),
-                        layoutHunt = layout("hunt")
+                        layoutHunt = layout("hunt"),
+                        transitionPreset = transitionPreset,
+                        customTransition = customTransition,
+                        frameRate = frameRate,
+                        favourites = favourites,
+                        loadouts = loadouts,
+                        huntEvents = huntEvents,
+                        canUndo = false,
+                        undoLabel = null
                     )
                 }
                 .onFailure { e ->
@@ -182,6 +250,19 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     private fun update(block: (UiState) -> UiState) {
         _ui.value = block(_ui.value)
     }
+
+    private fun pushUndo(st: UiState, label: String) {
+        undoStack += UndoEntry(
+            label = label,
+            snapshot = HuntSnapshot(st.killed, st.deaths, st.announcedTitle, st.huntEvents)
+        )
+        while (undoStack.size > 20) undoStack.removeAt(0)
+    }
+
+    private fun withUndo(st: UiState): UiState = st.copy(
+        canUndo = undoStack.isNotEmpty(),
+        undoLabel = undoStack.lastOrNull()?.label
+    )
 
     fun setTab(tab: AppTab) = update {
         it.copy(tab = tab, overlayBossId = null, overlayItemId = null)
@@ -236,13 +317,87 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
     fun setArmQuery(value: String) = update { it.copy(armQuery = value, armPage = 1) }
     fun setArmCat(value: String) = update { it.copy(armCat = value, armPage = 1) }
     fun setArmDlc(value: String) = update { it.copy(armDlc = value, armPage = 1) }
+    fun setArmScaling(value: String) = update { it.copy(armScaling = value, armPage = 1) }
+    fun setArmReqAttr(value: String) = update { it.copy(armReqAttr = value, armPage = 1) }
+    fun setArmReqMin(value: Int) = update { it.copy(armReqMin = value.coerceIn(0, 99), armPage = 1) }
+    fun setArmStatus(value: String) = update { it.copy(armStatus = value, armPage = 1) }
+    fun setArmWeight(value: String) = update { it.copy(armWeight = value, armPage = 1) }
+    fun setArmFavouritesOnly(enabled: Boolean) = update {
+        it.copy(armFavouritesOnly = enabled, armPage = 1)
+    }
+    fun setArmLoadoutFilter(value: String) = update {
+        it.copy(armLoadoutId = value, armPage = 1)
+    }
     fun setArmPage(page: Int) = update { it.copy(armPage = page.coerceAtLeast(1)) }
     fun setArmPageSize(size: Int) = update { it.copy(armPageSize = size, armPage = 1) }
-    fun clearArmFilters() = update { it.copy(armQuery = "", armCat = "all", armDlc = "all", armPage = 1) }
+    fun clearArmFilters() = update {
+        it.copy(
+            armQuery = "",
+            armCat = "all",
+            armDlc = "all",
+            armScaling = "all",
+            armReqAttr = "all",
+            armReqMin = 0,
+            armStatus = "all",
+            armWeight = "all",
+            armFavouritesOnly = false,
+            armLoadoutId = "all",
+            armPage = 1
+        )
+    }
     fun setArmView(view: String) {
         if (view !in ProgressBackup.ARM_VIEWS) return
         store.saveArmView(view)
         update { it.copy(armView = view, armPage = 1) }
+    }
+
+    fun toggleFavourite(id: String) {
+        val st = _ui.value
+        if (st.data?.gearById?.containsKey(id) != true) return
+        val favourites = if (id in st.favourites) st.favourites - id else st.favourites + id
+        store.saveFavourites(favourites)
+        update { it.copy(favourites = favourites) }
+    }
+
+    fun createLoadout(name: String, addItemId: String? = null) {
+        val clean = name.trim().take(60)
+        if (clean.isEmpty()) return
+        val st = _ui.value
+        val id = "loadout_${System.currentTimeMillis()}_${st.loadouts.size + 1}"
+        val items = addItemId?.takeIf { st.data?.gearById?.containsKey(it) == true }?.let { listOf(it) } ?: emptyList()
+        val loadouts = (st.loadouts + ArmoryLoadout(id = id, name = clean, itemIds = items)).takeLast(40)
+        store.saveLoadouts(loadouts)
+        update { it.copy(loadouts = loadouts) }
+    }
+
+    fun deleteLoadout(id: String) {
+        val st = _ui.value
+        val loadouts = st.loadouts.filterNot { it.id == id }
+        if (loadouts.size == st.loadouts.size) return
+        store.saveLoadouts(loadouts)
+        update {
+            it.copy(
+                loadouts = loadouts,
+                armLoadoutId = if (it.armLoadoutId == id) "all" else it.armLoadoutId
+            )
+        }
+    }
+
+    fun toggleLoadoutItem(loadoutId: String, itemId: String) {
+        val st = _ui.value
+        if (st.data?.gearById?.containsKey(itemId) != true) return
+        val loadouts = st.loadouts.map { loadout ->
+            if (loadout.id != loadoutId) return@map loadout
+            val items = if (itemId in loadout.itemIds) {
+                loadout.itemIds - itemId
+            } else {
+                loadout.itemIds + itemId
+            }
+            loadout.copy(itemIds = items)
+        }
+        if (loadouts == st.loadouts) return
+        store.saveLoadouts(loadouts)
+        update { it.copy(loadouts = loadouts) }
     }
 
     // ---- Hunt state mutations ----
@@ -252,7 +407,16 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val boss = data.bossById[id] ?: return
         val wasKilled = id in st.killed
         val newKilled = if (wasKilled) st.killed - id else st.killed + id
+        val label = if (wasKilled) "Unmark ${boss.name}" else "Kill ${boss.name}"
+        pushUndo(st, label)
         store.saveKilled(newKilled)
+        val event = HuntEvent(
+            at = System.currentTimeMillis(),
+            kind = if (wasKilled) HuntHistory.KIND_UNKILL else HuntHistory.KIND_KILL,
+            bossId = id
+        )
+        val events = HuntHistory.append(st.huntEvents, event)
+        store.saveHuntEvents(events)
         val announcement = HuntRules.announceTitle(st.announcedTitle, newKilled.size, data.bosses.size)
         if (announcement.storedIndex != st.announcedTitle) {
             store.saveAnnouncedTitle(announcement.storedIndex)
@@ -269,10 +433,13 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         announcement.unlockedIndex?.let { idx ->
             messages += "Title unlocked — ${HuntRules.TITLES[idx].name}"
         }
-        _ui.value = st.copy(
-            killed = newKilled,
-            announcedTitle = announcement.storedIndex,
-            toastQueue = st.toastQueue + messages
+        _ui.value = withUndo(
+            st.copy(
+                killed = newKilled,
+                announcedTitle = announcement.storedIndex,
+                huntEvents = events,
+                toastQueue = st.toastQueue + messages
+            )
         )
     }
 
@@ -280,29 +447,87 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val st = _ui.value
         val data = st.data ?: return
         if (id != HuntRules.OTHER_DEATH_ID && !data.bossById.containsKey(id)) return
-        val next = ((st.deaths[id] ?: 0) + delta).coerceAtLeast(0)
+        val old = st.deaths[id] ?: 0
+        val next = (old + delta).coerceAtLeast(0)
+        val applied = next - old
+        if (applied == 0) return
+        val label = if (applied > 0) "Record death" else "Remove death"
+        pushUndo(st, label)
         val deaths = st.deaths.toMutableMap()
         if (next == 0) deaths.remove(id) else deaths[id] = next
         val immutable = deaths.toMap()
         store.saveDeaths(immutable)
-        _ui.value = if (delta > 0) {
-            st.copy(deaths = immutable, deathSerial = st.deathSerial + 1, deathBossId = id)
-        } else {
-            st.copy(deaths = immutable)
-        }
+        val events = HuntHistory.append(
+            st.huntEvents,
+            HuntEvent(at = System.currentTimeMillis(), kind = HuntHistory.KIND_DEATH, bossId = id, delta = applied)
+        )
+        store.saveHuntEvents(events)
+        _ui.value = withUndo(
+            if (applied > 0) {
+                st.copy(
+                    deaths = immutable,
+                    huntEvents = events,
+                    deathSerial = st.deathSerial + 1,
+                    deathBossId = id
+                )
+            } else {
+                st.copy(deaths = immutable, huntEvents = events)
+            }
+        )
     }
 
     fun resetProgress() {
         val st = _ui.value
+        val hadProgress = st.killed.isNotEmpty() || st.deaths.isNotEmpty() || st.huntEvents.isNotEmpty()
+        if (hadProgress) pushUndo(st, "Reset progress")
         store.saveKilled(emptySet())
         store.saveDeaths(emptyMap())
+        store.saveHuntEvents(emptyList())
         // The announced-title flag is a high-water mark, matching the web tracker: resetting
         // progress never lowers it, so titles must be earned and announced again only if raised.
-        _ui.value = st.copy(
-            killed = emptySet(),
-            deaths = emptyMap(),
-            foesPage = 1,
-            toastQueue = st.toastQueue + "Hunt progress reset"
+        _ui.value = withUndo(
+            st.copy(
+                killed = emptySet(),
+                deaths = emptyMap(),
+                huntEvents = emptyList(),
+                foesPage = 1,
+                toastQueue = st.toastQueue + "Hunt progress reset"
+            )
+        )
+    }
+
+    fun clearHuntHistory() {
+        val st = _ui.value
+        if (st.huntEvents.isEmpty()) {
+            update { it.copy(toastQueue = it.toastQueue + "No hunt history to clear") }
+            return
+        }
+        pushUndo(st, "Clear hunt history")
+        store.saveHuntEvents(emptyList())
+        _ui.value = withUndo(
+            st.copy(
+                huntEvents = emptyList(),
+                toastQueue = st.toastQueue + "Hunt history cleared"
+            )
+        )
+    }
+
+    fun undoLastHuntChange() {
+        val entry = undoStack.removeLastOrNull() ?: return
+        val st = _ui.value
+        val snap = entry.snapshot
+        store.saveKilled(snap.killed)
+        store.saveDeaths(snap.deaths)
+        snap.announcedTitle?.let { store.saveAnnouncedTitle(it) }
+        store.saveHuntEvents(snap.huntEvents)
+        _ui.value = withUndo(
+            st.copy(
+                killed = snap.killed,
+                deaths = snap.deaths,
+                announcedTitle = snap.announcedTitle ?: st.announcedTitle,
+                huntEvents = snap.huntEvents,
+                toastQueue = st.toastQueue + "Undid ${entry.label}"
+            )
         )
     }
 
@@ -472,6 +697,48 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         }
     }
 
+    fun setTransitionPreset(preset: TransitionPreset) {
+        store.saveTransitionPreset(preset.name)
+        update { it.copy(transitionPreset = preset) }
+    }
+
+    fun setCustomTransitionDuration(ms: Int) {
+        val value = TransitionRules.sanitizeDuration(ms)
+        store.saveTransitionDuration(value)
+        update { it.copy(customTransition = it.customTransition.copy(durationMs = value)) }
+    }
+
+    fun setCustomTransitionDistance(dp: Int) {
+        val value = TransitionRules.sanitizeDistance(dp)
+        store.saveTransitionDistance(value)
+        update { it.copy(customTransition = it.customTransition.copy(distanceDp = value)) }
+    }
+
+    fun setCustomTransitionFade(enabled: Boolean) {
+        store.saveTransitionFade(enabled)
+        update { it.copy(customTransition = it.customTransition.copy(fade = enabled)) }
+    }
+
+    fun setFrameRate(value: String) {
+        if (value !in DisplayModeRules.MODES) return
+        store.saveFrameRate(value)
+        update { it.copy(frameRate = value) }
+    }
+
+    fun updateDisplayInfo(currentHz: Int, maxHz: Int, supports120: Boolean) {
+        update { st ->
+            if (st.displayHz == currentHz && st.displayMaxHz == maxHz && st.displaySupports120 == supports120) {
+                st
+            } else {
+                st.copy(
+                    displayHz = currentHz,
+                    displayMaxHz = maxHz,
+                    displaySupports120 = supports120
+                )
+            }
+        }
+    }
+
     // ---- Backup & restore ----
     fun exportBackup(): String {
         val st = _ui.value
@@ -495,22 +762,41 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
             layoutFoes = st.layoutFoes,
             layoutAtlas = st.layoutAtlas,
             layoutArmory = st.layoutArmory,
-            layoutHunt = st.layoutHunt
+            layoutHunt = st.layoutHunt,
+            transitionPreset = st.transitionPreset.name,
+            transitionDurationMs = st.customTransition.durationMs,
+            transitionDistanceDp = st.customTransition.distanceDp,
+            transitionFade = st.customTransition.fade,
+            frameRate = st.frameRate,
+            huntEvents = st.huntEvents,
+            favourites = st.favourites,
+            loadouts = st.loadouts
         )
     }
 
     fun importBackup(backup: BackupProgress) {
         val st = _ui.value
         val data = st.data ?: return
+        pushUndo(st, "Backup import")
         val killed = backup.killed.filterTo(mutableSetOf()) { data.bossById.containsKey(it) }
         val deaths = backup.deaths
             .filter { (data.bossById.containsKey(it.key) || it.key == HuntRules.OTHER_DEATH_ID) && it.value > 0 }
             .mapValues { it.value.coerceAtLeast(0) }
+        val events = backup.huntEvents.mapNotNull { event ->
+            val bossId = event.bossId
+            when {
+                event.kind == HuntHistory.KIND_DEATH && bossId == null -> event
+                event.kind == HuntHistory.KIND_DEATH && bossId == HuntRules.OTHER_DEATH_ID -> event
+                bossId != null && data.bossById.containsKey(bossId) -> event
+                else -> null
+            }
+        }.takeLast(HuntHistory.MAX_EVENTS)
         val heldTitle = st.announcedTitle ?: 0
         val storedTitle = maxOf(heldTitle, HuntRules.titleIndex(killed.size, data.bosses.size))
         store.saveKilled(killed)
         store.saveDeaths(deaths)
         store.saveAnnouncedTitle(storedTitle)
+        store.saveHuntEvents(events)
 
         val settings = backup.settings
         val navStyle = settings.navStyle
@@ -522,7 +808,9 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val pageSize = settings.pageSize ?: st.foesPageSize
         val foesView = settings.foesView ?: st.foesView
         val armView = settings.armView ?: st.armView
-        val wallpaper = settings.wallpaper ?: st.wallpaper
+        val wallpaper = settings.wallpaper
+            ?.let { if (it == WallpaperOptions.LEGACY_DEFAULT) WallpaperOptions.DEFAULT else it }
+            ?: st.wallpaper
         val startTab = settings.startTab?.let { raw ->
             AppTab.entries.firstOrNull { it.name.equals(raw, ignoreCase = true) }
         } ?: st.startTab
@@ -537,6 +825,20 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         val layoutAtlas = settings.layoutAtlas ?: st.layoutAtlas
         val layoutArmory = settings.layoutArmory ?: st.layoutArmory
         val layoutHunt = settings.layoutHunt ?: st.layoutHunt
+        val transitionPreset = settings.transitionPreset
+            ?.let { TransitionRules.parsePreset(it) } ?: st.transitionPreset
+        val customTransition = CustomTransition(
+            durationMs = settings.transitionDurationMs?.let(TransitionRules::sanitizeDuration)
+                ?: st.customTransition.durationMs,
+            distanceDp = settings.transitionDistanceDp?.let(TransitionRules::sanitizeDistance)
+                ?: st.customTransition.distanceDp,
+            fade = settings.transitionFade ?: st.customTransition.fade
+        )
+        val frameRate = settings.frameRate ?: st.frameRate
+        val favourites = backup.favourites.filter { data.gearById.containsKey(it) }.toSet()
+        val loadouts = backup.loadouts.map { loadout ->
+            loadout.copy(itemIds = loadout.itemIds.filter { data.gearById.containsKey(it) })
+        }
         if (navStyle != st.navStyle) store.saveNavStyle(navStyle.name)
         if (animations != st.animations) store.saveAnimations(animations)
         if (haptics != st.haptics) store.saveHaptics(haptics)
@@ -555,36 +857,54 @@ class CompendiumViewModel(application: Application) : AndroidViewModel(applicati
         if (layoutAtlas != st.layoutAtlas) store.saveScreenLayout("atlas", layoutAtlas)
         if (layoutArmory != st.layoutArmory) store.saveScreenLayout("armory", layoutArmory)
         if (layoutHunt != st.layoutHunt) store.saveScreenLayout("hunt", layoutHunt)
+        if (transitionPreset != st.transitionPreset) store.saveTransitionPreset(transitionPreset.name)
+        if (customTransition != st.customTransition) {
+            store.saveTransitionDuration(customTransition.durationMs)
+            store.saveTransitionDistance(customTransition.distanceDp)
+            store.saveTransitionFade(customTransition.fade)
+        }
+        if (frameRate != st.frameRate) store.saveFrameRate(frameRate)
+        if (favourites != st.favourites) store.saveFavourites(favourites)
+        if (loadouts != st.loadouts) store.saveLoadouts(loadouts)
 
-        _ui.value = st.copy(
-            killed = killed,
-            deaths = deaths,
-            announcedTitle = storedTitle,
-            navStyle = navStyle,
-            animations = animations,
-            haptics = haptics,
-            hideSlain = hideSlain,
-            foesPageSize = pageSize,
-            armPageSize = pageSize,
-            foesView = foesView,
-            armView = armView,
-            wallpaper = wallpaper,
-            startTab = startTab,
-            keepAwake = keepAwake,
-            deathAlerts = deathAlerts,
-            themeMode = themeMode,
-            uiScale = uiScale,
-            density = density,
-            layoutFoes = layoutFoes,
-            layoutAtlas = layoutAtlas,
-            layoutArmory = layoutArmory,
-            layoutHunt = layoutHunt,
-            foesPage = 1,
-            armPage = 1,
-            selectedBossId = st.selectedBossId ?: data.bosses.firstOrNull()?.id,
-            overlayBossId = null,
-            overlayItemId = null,
-            toastQueue = st.toastQueue + "Backup imported · ${killed.size} slain · ${deaths.values.sum()} deaths"
+        _ui.value = withUndo(
+            st.copy(
+                killed = killed,
+                deaths = deaths,
+                announcedTitle = storedTitle,
+                huntEvents = events,
+                navStyle = navStyle,
+                animations = animations,
+                haptics = haptics,
+                hideSlain = hideSlain,
+                foesPageSize = pageSize,
+                armPageSize = pageSize,
+                foesView = foesView,
+                armView = armView,
+                wallpaper = wallpaper,
+                startTab = startTab,
+                keepAwake = keepAwake,
+                deathAlerts = deathAlerts,
+                themeMode = themeMode,
+                uiScale = uiScale,
+                density = density,
+                layoutFoes = layoutFoes,
+                layoutAtlas = layoutAtlas,
+                layoutArmory = layoutArmory,
+                layoutHunt = layoutHunt,
+                transitionPreset = transitionPreset,
+                customTransition = customTransition,
+                frameRate = frameRate,
+                favourites = favourites,
+                loadouts = loadouts,
+                armLoadoutId = if (loadouts.any { it.id == st.armLoadoutId }) st.armLoadoutId else "all",
+                foesPage = 1,
+                armPage = 1,
+                selectedBossId = st.selectedBossId ?: data.bosses.firstOrNull()?.id,
+                overlayBossId = null,
+                overlayItemId = null,
+                toastQueue = st.toastQueue + "Backup imported · ${killed.size} slain · ${deaths.values.sum()} deaths"
+            )
         )
     }
 

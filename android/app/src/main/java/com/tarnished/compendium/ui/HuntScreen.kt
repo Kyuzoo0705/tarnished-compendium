@@ -1,7 +1,12 @@
 package com.tarnished.compendium.ui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -63,8 +68,16 @@ import com.tarnished.compendium.UiState
 import com.tarnished.compendium.data.Boss
 import com.tarnished.compendium.data.CompendiumData
 import com.tarnished.compendium.data.Region
+import com.tarnished.compendium.domain.BossHuntStats
+import com.tarnished.compendium.domain.HuntHistory
+import com.tarnished.compendium.domain.HuntHistorySummary
 import com.tarnished.compendium.domain.HuntRules
+import com.tarnished.compendium.domain.HuntSessionSummary
 import com.tarnished.compendium.domain.formatNumber
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -115,6 +128,7 @@ fun HuntScreen(
     }
     var confirmReset by remember { mutableStateOf(false) }
     val compact = LocalCompactMode.current
+    val historySummary = remember(state.huntEvents) { HuntHistory.summarize(state.huntEvents) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val shortLandscape = maxHeight < 480.dp && maxWidth > maxHeight * 1.1f
@@ -195,6 +209,17 @@ fun HuntScreen(
         val milestones: @Composable () -> Unit = {
             TitleMilestonesCard(titleProgress.index, compact = dense)
         }
+        val history: @Composable () -> Unit = {
+            HuntHistoryCard(
+                summary = historySummary,
+                data = data,
+                canUndo = state.canUndo,
+                undoLabel = state.undoLabel,
+                onUndo = vm::undoLastHuntChange,
+                onClearHistory = vm::clearHuntHistory,
+                compact = dense
+            )
+        }
         val actions: @Composable () -> Unit = {
             HuntActions(
                 onViewSlain = vm::viewSlainFoes,
@@ -229,6 +254,7 @@ fun HuntScreen(
                 ) {
                     runesCard()
                     deathLog()
+                    history()
                     milestones()
                     actions()
                     HuntFootnote()
@@ -268,6 +294,7 @@ fun HuntScreen(
                             ) {
                                 runesCard()
                                 deathLog()
+                                history()
                                 actions()
                                 HuntFootnote()
                             }
@@ -276,6 +303,7 @@ fun HuntScreen(
                         journey()
                         runesCard()
                         deathLog()
+                        history()
                         milestones()
                         actions()
                         HuntFootnote()
@@ -329,6 +357,22 @@ private fun HuntWarTable(
     compact: Boolean
 ) {
     val shape = RoundedCornerShape(16.dp)
+    val motion = LocalMotionEnabled.current
+    val glint = if (motion) {
+        val transition = rememberInfiniteTransition(label = "warTableGlint")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "warTableGlintValue"
+        )
+        value
+    } else {
+        0.35f
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -380,6 +424,24 @@ private fun HuntWarTable(
                     end = Offset(w, 0f),
                     strokeWidth = hair
                 )
+                if (motion) {
+                    val span = w * 0.34f
+                    val x = -span + (w + span) * glint
+                    drawLine(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                GoldHi.copy(alpha = 0.55f),
+                                Color.Transparent
+                            ),
+                            startX = x,
+                            endX = x + span
+                        ),
+                        start = Offset(x, 1.5.dp.toPx()),
+                        end = Offset(x + span, 1.5.dp.toPx()),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
             }
     ) {
         Row(
@@ -510,6 +572,36 @@ private fun GraceRingGauge(
         label = "graceRingGauge"
     )
     val shown = if (motion) animated else clamped
+    val rotation = if (motion) {
+        val transition = rememberInfiniteTransition(label = "graceRingRotation")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "graceRingRotationValue"
+        )
+        value
+    } else {
+        0f
+    }
+    val pulse = if (motion) {
+        val transition = rememberInfiniteTransition(label = "graceRingPulse")
+        val value by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "graceRingPulseValue"
+        )
+        value
+    } else {
+        0.55f
+    }
     Box(modifier = Modifier.size(gaugeSize), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val stroke = if (compact) 4.dp.toPx() else 5.dp.toPx()
@@ -518,7 +610,16 @@ private fun GraceRingGauge(
             val topLeft = Offset(inset, inset)
             val center = Offset(size.width / 2f, size.height / 2f)
             val radius = size.minDimension / 2f
-            drawCircle(Gold.copy(alpha = 0.08f), radius = radius * 0.86f, center = center)
+            drawCircle(
+                color = GoldHi.copy(alpha = 0.05f + 0.07f * pulse),
+                radius = radius * (0.86f + 0.04f * pulse),
+                center = center
+            )
+            drawCircle(
+                color = Gold.copy(alpha = 0.10f),
+                radius = radius * 0.86f,
+                center = center
+            )
             drawCircle(
                 color = GoldLine.copy(alpha = 0.8f),
                 radius = radius * 0.72f,
@@ -548,6 +649,17 @@ private fun GraceRingGauge(
                 size = arcSize,
                 style = Stroke(stroke, cap = StrokeCap.Round)
             )
+            if (motion) {
+                drawArc(
+                    color = GoldHi.copy(alpha = 0.18f + 0.32f * pulse),
+                    startAngle = -90f + rotation,
+                    sweepAngle = 68f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke, cap = StrokeCap.Round)
+                )
+            }
             if (shown > 0f) {
                 val brush = Brush.sweepGradient(
                     colors = listOf(Gold, GoldHi, Gold, GoldHi),
@@ -1283,6 +1395,37 @@ private fun TitleMilestonesCard(currentIndex: Int, compact: Boolean) {
     val safeIndex = currentIndex.coerceIn(0, HuntRules.TITLES.lastIndex)
     val current = HuntRules.TITLES[safeIndex]
     val next = HuntRules.TITLES.getOrNull(safeIndex + 1)
+    val motion = LocalMotionEnabled.current
+    val railGlint = if (motion) {
+        val transition = rememberInfiniteTransition(label = "milestoneRailGlint")
+        val value by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "milestoneRailGlintValue"
+        )
+        value
+    } else {
+        0f
+    }
+    val currentPulse = if (motion) {
+        val transition = rememberInfiniteTransition(label = "milestonePulse")
+        val value by transition.animateFloat(
+            initialValue = 0.9f,
+            targetValue = 1.14f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1500, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "milestonePulseValue"
+        )
+        value
+    } else {
+        1f
+    }
     HuntCard(
         title = "Path to Elden Lord",
         iconRes = R.drawable.ic_check,
@@ -1308,6 +1451,21 @@ private fun TitleMilestonesCard(currentIndex: Int, compact: Boolean) {
                                 cap = StrokeCap.Round
                             )
                         }
+                        if (motion) {
+                            val railStart = startX
+                            val railEnd = startX + step * (count - 1)
+                            val glintX = railStart + (railEnd - railStart) * railGlint
+                            drawCircle(
+                                color = GoldHi.copy(alpha = 0.22f),
+                                radius = 5.dp.toPx(),
+                                center = Offset(glintX, y)
+                            )
+                            drawCircle(
+                                color = GoldHi.copy(alpha = 0.85f),
+                                radius = 2.dp.toPx(),
+                                center = Offset(glintX, y)
+                            )
+                        }
                     }
                 }
                 Row(Modifier.fillMaxSize()) {
@@ -1321,6 +1479,11 @@ private fun TitleMilestonesCard(currentIndex: Int, compact: Boolean) {
                             Box(
                                 modifier = Modifier
                                     .size(if (isCurrent) 18.dp else 14.dp)
+                                    .graphicsLayer {
+                                        val scale = if (isCurrent) currentPulse else 1f
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
                                     .clip(CircleShape)
                                     .background(
                                         when {
@@ -1410,6 +1573,320 @@ private fun TitleMilestonesCard(currentIndex: Int, compact: Boolean) {
                 color = BoneDim,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+private val HISTORY_TIME_FORMAT: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("MMM d, HH:mm")
+
+private fun formatHuntTime(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).format(HISTORY_TIME_FORMAT)
+
+@Composable
+private fun HuntHistoryCard(
+    summary: HuntHistorySummary,
+    data: CompendiumData,
+    canUndo: Boolean,
+    undoLabel: String?,
+    onUndo: () -> Unit,
+    onClearHistory: () -> Unit,
+    compact: Boolean
+) {
+    var confirmClear by remember { mutableStateOf(false) }
+    val sessions = summary.sessions.filter { it.kills > 0 || it.deaths > 0 }
+    val trackedBosses = summary.bossStats
+        .filter { it.kills > 0 || it.deaths > 0 }
+        .take(5)
+    HuntCard(
+        title = "Hunt history",
+        iconRes = R.drawable.ic_history,
+        trailing = when {
+            sessions.isNotEmpty() -> "${sessions.size} SESSIONS"
+            else -> "No sessions yet"
+        },
+        compact = compact
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
+            if (canUndo) {
+                OutlinedButton(
+                    onClick = onUndo,
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, GoldLine),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_undo),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Undo · ${undoLabel ?: "last change"}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (summary.totalKills == 0 && summary.totalDeaths == 0) {
+                Text(
+                    text = "Slay a foe or record a death to begin your hunt history. " +
+                        "Records split into a new session after 45 minutes of quiet.",
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                    color = Ash
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    HistoryMetric(
+                        label = "Best streak",
+                        value = summary.bestStreak.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    HistoryMetric(
+                        label = "Tracked kills",
+                        value = summary.totalKills.toString(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    HistoryMetric(
+                        label = "Recorded deaths",
+                        value = formatNumber(summary.totalDeaths),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+            if (sessions.isNotEmpty()) {
+                Text(
+                    text = "RECENT SESSIONS",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.5.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Ash
+                )
+                sessions.takeLast(4).reversed().forEachIndexed { index, session ->
+                    if (index > 0) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    }
+                    HuntSessionRow(session = session, compact = compact)
+                }
+            }
+            if (trackedBosses.isNotEmpty()) {
+                Text(
+                    text = "PER-BOSS RECORD",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 8.5.sp,
+                        letterSpacing = 1.2.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = Ash
+                )
+                trackedBosses.forEachIndexed { index, stat ->
+                    if (index > 0) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    }
+                    BossHistoryRow(
+                        stat = stat,
+                        bossName = data.bossById[stat.bossId]?.name ?: stat.bossId,
+                        compact = compact
+                    )
+                }
+            }
+            if (summary.sessions.isNotEmpty() || summary.bossStats.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { confirmClear = true },
+                    shape = RoundedCornerShape(9.dp),
+                    border = BorderStroke(1.dp, Crimson.copy(alpha = 0.55f)),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = CrimsonInk),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_trash),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "Clear hunt history",
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp)
+                    )
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            containerColor = Umber,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = Bone,
+            textContentColor = BoneDim,
+            title = { Text("Clear hunt history?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "This clears session summaries, streaks, averages and clear times. " +
+                        "Your slain marks and death tallies are kept.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClear = false
+                    onClearHistory()
+                }) {
+                    Text("Clear", color = CrimsonInk, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) {
+                    Text("Cancel", color = GoldHi)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun HistoryMetric(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(8.dp)
+    Column(
+        modifier = modifier
+            .clip(shape)
+            .background(Panel, shape)
+            .border(1.dp, LineSoft, shape)
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = Cinzel,
+                fontSize = 15.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = GoldHi,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = label.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 7.sp,
+                lineHeight = 9.sp,
+                letterSpacing = 0.6.sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = Ash,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun HuntSessionRow(
+    session: HuntSessionSummary,
+    compact: Boolean
+) {
+    val range = buildString {
+        append(formatHuntTime(session.startedAt))
+        if (session.endedAt - session.startedAt >= 60_000L) {
+            append(" – ")
+            append(formatHuntTime(session.endedAt))
+        }
+    }
+    Column(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(
+            text = range,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = if (compact) 10.5.sp else 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.1.sp
+            ),
+            color = Bone,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(1.dp))
+        Text(
+            text = "${session.kills} kills · ${session.deaths} deaths · " +
+                "streak ${session.bestStreak} · fastest clear " +
+                HuntHistory.formatClearTime(session.fastestClearSeconds),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = if (compact) 10.5.sp else 11.5.sp,
+                lineHeight = 15.sp
+            ),
+            color = BoneDim,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun BossHistoryRow(
+    stat: BossHuntStats,
+    bossName: String,
+    compact: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = bossName,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = if (compact) 11.sp else 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = Bone,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${stat.kills} kills · ${stat.deaths} deaths · " +
+                    "${String.format(Locale.US, "%.1f", stat.averageDeaths)} avg deaths",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = if (compact) 10.sp else 11.sp,
+                    lineHeight = 14.sp
+                ),
+                color = Ash,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                text = HuntHistory.formatClearTime(stat.clearSeconds),
+                style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.5.sp),
+                color = if (stat.clearSeconds != null) GoldHi else AshDim,
+                maxLines = 1
+            )
+            Text(
+                text = "clear time",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 8.sp,
+                    letterSpacing = 0.3.sp,
+                    fontWeight = FontWeight.Normal
+                ),
+                color = Ash,
+                maxLines = 1
             )
         }
     }

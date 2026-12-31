@@ -6,7 +6,17 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -37,6 +47,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
@@ -44,6 +55,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -77,7 +90,11 @@ import com.tarnished.compendium.data.CompendiumData
 import com.tarnished.compendium.data.ProgressBackup
 import com.tarnished.compendium.data.WallpaperOptions
 import com.tarnished.compendium.data.customWallpaperFile
+import com.tarnished.compendium.domain.CustomTransition
+import com.tarnished.compendium.domain.DisplayModeRules
 import com.tarnished.compendium.domain.HuntRules
+import com.tarnished.compendium.domain.TransitionPreset
+import com.tarnished.compendium.domain.TransitionRules
 import com.tarnished.compendium.domain.formatNumber
 import java.io.File
 import java.time.LocalDate
@@ -97,8 +114,10 @@ fun SettingsOverlay(
     vm: CompendiumViewModel
 ) {
     var confirmReset by remember { mutableStateOf(false) }
+    var confirmClearHistory by remember { mutableStateOf(false) }
     var backupStatus by remember { mutableStateOf<String?>(null) }
     var backupOk by remember { mutableStateOf(true) }
+    var shareStatus by remember { mutableStateOf<String?>(null) }
     var wallpaperStatus by remember { mutableStateOf<String?>(null) }
     val hapticsOn = LocalHapticsEnabled.current
     val haptic = LocalHapticFeedback.current
@@ -175,6 +194,7 @@ fun SettingsOverlay(
         title = "Settings",
         onDismiss = vm::closeSettings,
         closeDescription = "Close settings",
+        backdrop = Modifier.settingsBackdrop(),
         trailing = {
             TagBadge(
                 text = "On this device",
@@ -236,6 +256,78 @@ fun SettingsOverlay(
                             vm.setStartTab(tab)
                         }
                     )
+                }
+            }
+
+            // ---- Tab transitions ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Tab transitions")
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Choose how content moves when you switch tabs. Match nav follows the active navigation style; Custom lets you set the timing yourself.",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
+                color = Ash
+            )
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TransitionPreset.entries.forEach { preset ->
+                    ChoiceChip(
+                        label = preset.label,
+                        selected = state.transitionPreset == preset,
+                        onClick = {
+                            tick()
+                            vm.setTransitionPreset(preset)
+                        }
+                    )
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TransitionPreview(
+                preset = state.transitionPreset,
+                navStyle = state.navStyle,
+                custom = state.customTransition,
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (state.transitionPreset == TransitionPreset.Custom) {
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                    Column(Modifier.padding(horizontal = 14.dp, vertical = 8.dp)) {
+                        StepSetting(
+                            title = "Duration",
+                            value = "${state.customTransition.durationMs} ms",
+                            onDecrease = {
+                                vm.setCustomTransitionDuration(state.customTransition.durationMs - 20)
+                            },
+                            onIncrease = {
+                                vm.setCustomTransitionDuration(state.customTransition.durationMs + 20)
+                            },
+                            decreaseEnabled = state.customTransition.durationMs > TransitionRules.MIN_DURATION,
+                            increaseEnabled = state.customTransition.durationMs < TransitionRules.MAX_DURATION
+                        )
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                        StepSetting(
+                            title = "Travel distance",
+                            value = "${state.customTransition.distanceDp} dp",
+                            onDecrease = {
+                                vm.setCustomTransitionDistance(state.customTransition.distanceDp - 4)
+                            },
+                            onIncrease = {
+                                vm.setCustomTransitionDistance(state.customTransition.distanceDp + 4)
+                            },
+                            decreaseEnabled = state.customTransition.distanceDp > TransitionRules.MIN_DISTANCE,
+                            increaseEnabled = state.customTransition.distanceDp < TransitionRules.MAX_DISTANCE
+                        )
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                        ToggleRow(
+                            title = "Fade",
+                            subtitle = "Blend the outgoing and incoming tabs while they move",
+                            checked = state.customTransition.fade,
+                            onCheckedChange = {
+                                tick()
+                                vm.setCustomTransitionFade(it)
+                            }
+                        )
+                    }
                 }
             }
 
@@ -382,7 +474,7 @@ fun SettingsOverlay(
             )
             Spacer(Modifier.height(8.dp))
             val presetRows = listOf(
-                listOf(WallpaperOptions.DEFAULT to "Default", "erdtree" to "Erdtree"),
+                listOf(WallpaperOptions.GRACE to "Grace", "erdtree" to "Erdtree"),
                 listOf("crimson" to "Crimson", "glintstone" to "Glintstone")
             )
             presetRows.forEachIndexed { rowIndex, row ->
@@ -601,6 +693,62 @@ fun SettingsOverlay(
                 }
             }
 
+            // ---- Display & performance ----
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Display & performance")
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().panel(shape = RoundedCornerShape(10.dp))) {
+                Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text(
+                        text = "Frame rate",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 14.sp),
+                        color = Bone
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "Requests high-refresh display mode at the current resolution. Auto follows the system; 120 fps needs a 120 Hz display.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DisplayModeRules.MODES.forEach { mode ->
+                            val label = when (mode) {
+                                DisplayModeRules.AUTO -> "Auto"
+                                DisplayModeRules.F60 -> "60 fps"
+                                DisplayModeRules.F120 -> "120 fps"
+                                else -> mode
+                            }
+                            ChoiceChip(
+                                label = label,
+                                selected = state.frameRate == mode,
+                                onClick = {
+                                    tick()
+                                    vm.setFrameRate(mode)
+                                }
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = when {
+                            state.displayMaxHz == 0 ->
+                                "Checking this display's refresh rates…"
+                            state.displaySupports120 ->
+                                "Display: ${state.displayHz} Hz active · up to ${state.displayMaxHz} Hz available · 120 fps supported"
+                            else ->
+                                "Display: ${state.displayHz} Hz active · ${state.displayMaxHz} Hz max · 120 fps unavailable on this screen"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = if (state.frameRate == DisplayModeRules.F120 && state.displayMaxHz > 0 && !state.displaySupports120) {
+                            CrimsonInk
+                        } else {
+                            BoneDim
+                        }
+                    )
+                }
+            }
+
             // ---- Ledger & pages ----
             Spacer(Modifier.height(16.dp))
             SectionLabel("Ledger & pages")
@@ -663,7 +811,85 @@ fun SettingsOverlay(
                     )
                     SettingsStatRow("Deaths recorded", formatNumber(state.deaths.values.sum()))
                     SettingsStatRow("Area maps", data.tabs.size.toString())
+                    SettingsStatRow("Hunt sessions", remember(state.huntEvents) {
+                        com.tarnished.compendium.domain.HuntHistory.summarize(state.huntEvents).sessions.size
+                    }.toString())
                     Spacer(Modifier.height(10.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
+                    Spacer(Modifier.height(12.dp))
+                    SectionLabel("Share progress", color = Ash)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Share a text summary or a locally rendered 1080×1350 progress card. Nothing is uploaded to an account or server.",
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp, lineHeight = 16.sp),
+                        color = Ash
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                runCatching { ProgressShare.shareText(context, data, state) }
+                                    .onFailure { shareStatus = "No app available to share text." }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_share),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "Text",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                tick()
+                                shareStatus = null
+                                scope.launch {
+                                    runCatching { ProgressShare.shareImage(context, data, state) }
+                                        .onFailure { shareStatus = "Could not build the progress image." }
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, GoldLine),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_image_share),
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "Image",
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    shareStatus?.let { status ->
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            text = status,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.5.sp),
+                            color = CrimsonInk
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
                     Spacer(Modifier.height(12.dp))
                     SectionLabel("Backup & restore", color = Ash)
@@ -726,6 +952,23 @@ fun SettingsOverlay(
                     Spacer(Modifier.height(12.dp))
                     Box(Modifier.fillMaxWidth().height(1.dp).background(LineSoft))
                     Spacer(Modifier.height(12.dp))
+                    OutlinedButton(
+                        onClick = { confirmClearHistory = true },
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, GoldLine),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = GoldHi),
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_history),
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(7.dp))
+                        Text("Clear hunt history", style = MaterialTheme.typography.labelLarge)
+                    }
+                    Spacer(Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = { confirmReset = true },
                         shape = RoundedCornerShape(8.dp),
@@ -813,6 +1056,38 @@ fun SettingsOverlay(
         }
     }
 
+    if (confirmClearHistory) {
+        AlertDialog(
+            onDismissRequest = { confirmClearHistory = false },
+            containerColor = Umber,
+            shape = RoundedCornerShape(12.dp),
+            titleContentColor = Bone,
+            textContentColor = BoneDim,
+            title = { Text("Clear hunt history?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "This clears recorded sessions, streaks, per-boss averages and clear times. " +
+                        "Your slain marks and death tallies stay as they are.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmClearHistory = false
+                    tick()
+                    vm.clearHuntHistory()
+                }) {
+                    Text("Clear", color = CrimsonInk, fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClearHistory = false }) {
+                    Text("Cancel", color = BoneDim)
+                }
+            }
+        )
+    }
+
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
@@ -842,6 +1117,179 @@ fun SettingsOverlay(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun TransitionPreview(
+    preset: TransitionPreset,
+    navStyle: NavStyle,
+    custom: CustomTransition,
+    modifier: Modifier = Modifier
+) {
+    val motion = LocalMotionEnabled.current
+    val density = LocalDensity.current
+    val plan = TransitionRules.plan(preset, navStyle, true, custom)
+    var step by remember { mutableStateOf(0) }
+    LaunchedEffect(
+        preset, navStyle, custom.durationMs, custom.distanceDp, custom.fade
+    ) {
+        step += 1
+    }
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .height(96.dp)
+            .clip(shape)
+            .background(Panel, shape)
+            .border(1.dp, LineSoft, shape),
+        contentAlignment = Alignment.Center
+    ) {
+        AnimatedContent(
+            targetState = step,
+            transitionSpec = {
+                if (!motion) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    val duration = plan.durationMs
+                    var enter: EnterTransition = if (plan.fade) {
+                        fadeIn(tween(duration))
+                    } else {
+                        EnterTransition.None
+                    }
+                    var exit: ExitTransition = if (plan.fade) {
+                        fadeOut(tween((duration * 2) / 3))
+                    } else {
+                        ExitTransition.None
+                    }
+                    if (plan.travelDp > 0) {
+                        val travelPx = with(density) { plan.travelDp.dp.roundToPx() }
+                        val exitPx = (travelPx * 0.55f).toInt()
+                        if (plan.axis == "vertical") {
+                            enter += slideInVertically(tween(duration)) { plan.direction * travelPx }
+                            exit += slideOutVertically(tween((duration * 0.8).toInt())) {
+                                -plan.direction * exitPx
+                            }
+                        } else {
+                            enter += slideInHorizontally(tween(duration)) { plan.direction * travelPx }
+                            exit += slideOutHorizontally(tween((duration * 0.8).toInt())) {
+                                -plan.direction * exitPx
+                            }
+                        }
+                    }
+                    enter togetherWith exit
+                }
+            },
+            label = "transitionPreview"
+        ) { value ->
+            Row(
+                modifier = Modifier.fillMaxSize().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (value % 2 == 0) GoldGradSoft else CrimsonSoft),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (value % 2 == 0) "I" else "II",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = Cinzel,
+                            fontSize = 16.sp
+                        ),
+                        color = if (value % 2 == 0) GoldHi else CrimsonInk,
+                        maxLines = 1
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = if (value % 2 == 0) "Foes · The ledger" else "Atlas · Charted lands",
+                        style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.sp),
+                        color = Bone,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = buildString {
+                            append("${plan.durationMs} ms · ")
+                            if (plan.travelDp > 0) {
+                                append("${plan.travelDp} dp ${plan.axis} slide")
+                            } else {
+                                append("no slide")
+                            }
+                            if (plan.fade) append(" · fade")
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 9.5.sp,
+                            letterSpacing = 0.3.sp,
+                            fontWeight = FontWeight.Normal
+                        ),
+                        color = Ash,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepSetting(
+    title: String,
+    value: String,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit,
+    decreaseEnabled: Boolean,
+    increaseEnabled: Boolean
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+            color = BoneDim,
+            modifier = Modifier.weight(1f)
+        )
+        IconButton(
+            onClick = onDecrease,
+            enabled = decreaseEnabled,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_minus),
+                contentDescription = "Decrease $title",
+                tint = if (decreaseEnabled) GoldHi else AshDim,
+                modifier = Modifier.size(16.dp)
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall.copy(fontSize = 13.5.sp),
+            color = Bone,
+            maxLines = 1,
+            modifier = Modifier.width(72.dp),
+            textAlign = TextAlign.Center
+        )
+        IconButton(
+            onClick = onIncrease,
+            enabled = increaseEnabled,
+            modifier = Modifier.size(48.dp)
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_plus),
+                contentDescription = "Increase $title",
+                tint = if (increaseEnabled) GoldHi else AshDim,
+                modifier = Modifier.size(16.dp)
+            )
+        }
     }
 }
 

@@ -312,6 +312,7 @@ fun AtlasScreen(
                         .weight(0.46f)
                         .fillMaxHeight()
                         .padding(horizontal = 16.dp)
+                        .dossierBackdrop()
                 )
             } else {
                 EmptyDetail(

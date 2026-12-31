@@ -191,6 +191,13 @@ def build_fonts():
             font = TTFont(src)
             inst = instantiateVariableFont(font, {"wght": weight}, inplace=False)
             inst.save(os.path.join(font_out, out_name))
+    for src_name, out_name in [
+        ("IMFellEnglish-Regular.ttf", "imfell_regular.ttf"),
+        ("IMFellEnglish-Italic.ttf", "imfell_italic.ttf"),
+    ]:
+        src = os.path.join(font_src, src_name)
+        if os.path.exists(src):
+            shutil.copyfile(src, os.path.join(font_out, out_name))
     print("fonts:", sorted(os.listdir(font_out)))
 
 

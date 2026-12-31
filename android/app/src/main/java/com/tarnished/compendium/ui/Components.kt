@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -136,14 +137,16 @@ fun AssetImage(
     contentDescription: String?,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Crop,
-    alpha: Float = 1f
+    alpha: Float = 1f,
+    showBackground: Boolean = true,
+    fallbackIconRes: Int = R.drawable.ic_brand
 ) {
     val context = LocalContext.current
     var bitmap by remember(path) { mutableStateOf(AssetImageCache.peek(path)) }
     LaunchedEffect(path) {
         if (bitmap == null) bitmap = AssetImageCache.load(context.applicationContext, path)
     }
-    Box(modifier.background(Brush.verticalGradient(listOf(Umber, Panel)))) {
+    Box(modifier.then(if (showBackground) Modifier.background(Brush.verticalGradient(listOf(Umber, Panel))) else Modifier)) {
         val bmp = bitmap
         if (bmp != null) {
             Image(
@@ -155,7 +158,7 @@ fun AssetImage(
             )
         } else {
             Icon(
-                painter = painterResource(R.drawable.ic_brand),
+                painter = painterResource(fallbackIconRes),
                 contentDescription = null,
                 tint = GoldLine,
                 modifier = Modifier.size(24.dp).align(Alignment.Center)
@@ -680,14 +683,15 @@ fun <T> PaginationBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .clipToBounds()
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
-                .shadow(12.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
+                .shadow(6.dp, shape, clip = false, ambientColor = Color.Black, spotColor = Color.Black)
                 .clip(shape)
                 .background(Brush.verticalGradient(listOf(PanelTop, Panel)), shape)
                 .border(1.dp, Gold.copy(alpha = 0.32f), shape)

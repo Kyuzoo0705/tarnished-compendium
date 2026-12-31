@@ -390,7 +390,7 @@ private fun FoesListPane(
                 "list" -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 3.dp else 6.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -415,7 +415,8 @@ private fun FoesListPane(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentPadding = PaddingValues(
                         horizontal = 14.dp,
-                        vertical = if (compact) 3.dp else 6.dp
+                        top = if (compact) 3.dp else 6.dp,
+                        bottom = if (compact) 12.dp else 16.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
@@ -437,7 +438,7 @@ private fun FoesListPane(
                 else -> LazyColumn(
                     state = listState,
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 3.dp else 6.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, top = if (compact) 3.dp else 6.dp, bottom = if (compact) 12.dp else 16.dp),
                     verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 7.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

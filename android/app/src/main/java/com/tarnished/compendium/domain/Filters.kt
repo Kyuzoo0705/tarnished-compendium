@@ -54,17 +54,61 @@ object FoeFilters {
 }
 
 object ArmoryFilters {
+    val SCALING_ATTRS: List<String> = listOf("STR", "DEX", "INT", "FAI", "ARC")
+    val STATUS_OPTIONS: List<String> = listOf(
+        "Blood loss", "Poison", "Scarlet rot", "Frostbite", "Sleep", "Madness", "Death blight"
+    )
+    val WEIGHT_BANDS: List<Pair<String, String>> = listOf(
+        "all" to "Any weight",
+        "light" to "Light · 5 or less",
+        "medium" to "Medium · above 5 to 10",
+        "heavy" to "Heavy · above 10"
+    )
+
     fun apply(
         items: List<com.tarnished.compendium.data.GearItem>,
         query: String,
         category: String,
-        dlc: String
+        dlc: String,
+        scaling: String = "all",
+        reqAttr: String = "all",
+        reqMin: Int = 0,
+        status: String = "all",
+        weightBand: String = "all",
+        favouritesOnly: Boolean = false,
+        favourites: Set<String> = emptySet(),
+        loadoutItems: Set<String>? = null
     ): List<com.tarnished.compendium.data.GearItem> {
         val q = query.trim().lowercase()
         return items.filter { item ->
             if (category != "all" && item.category != category) return@filter false
             if (dlc == "base" && item.dlc) return@filter false
             if (dlc == "dlc" && !item.dlc) return@filter false
+            if (scaling != "all" && item.scaling.none { it.first.equals(scaling, ignoreCase = true) }) {
+                return@filter false
+            }
+            if (reqAttr != "all") {
+                val req = item.requirements.firstOrNull { it.first.equals(reqAttr, ignoreCase = true) }
+                    ?: return@filter false
+                if (reqMin > 0 && req.second < reqMin) return@filter false
+            } else if (reqMin > 0 && item.requirements.none { it.second >= reqMin }) {
+                return@filter false
+            }
+            if (status != "all" && item.statusBuildups.none { it.equals(status, ignoreCase = true) }) {
+                return@filter false
+            }
+            if (weightBand != "all") {
+                val w = item.weight
+                val matches = when (weightBand) {
+                    "light" -> w <= 5.0
+                    "medium" -> w > 5.0 && w <= 10.0
+                    "heavy" -> w > 10.0
+                    else -> true
+                }
+                if (!matches) return@filter false
+            }
+            if (favouritesOnly && item.id !in favourites) return@filter false
+            if (loadoutItems != null && item.id !in loadoutItems) return@filter false
             if (q.isNotEmpty()) {
                 val haystack = buildString {
                     append(item.name).append(' ')

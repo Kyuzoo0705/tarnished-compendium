@@ -19,7 +19,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -76,6 +78,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -101,6 +104,7 @@ import com.tarnished.compendium.UiState
 import com.tarnished.compendium.data.Boss
 import com.tarnished.compendium.data.CompendiumData
 import com.tarnished.compendium.domain.HuntRules
+import com.tarnished.compendium.domain.TransitionRules
 import com.tarnished.compendium.domain.formatNumber
 
 private fun tabIcon(tab: AppTab): Int = when (tab) {
@@ -316,7 +320,7 @@ private fun SplashScreen(onSkip: () -> Unit) {
             Text(
                 text = "Rise, Tarnished. The Lands Between await.",
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontFamily = GaramondItalic,
+                    fontFamily = FellItalic,
                     fontSize = 18.sp,
                     lineHeight = 24.sp
                 ),
@@ -560,7 +564,7 @@ private fun DeathFlourish(
                 Text(
                     text = "Felled by $bossName",
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = GaramondItalic,
+                        fontFamily = FellItalic,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = nameSize,
                         lineHeight = (nameSize.value * 1.3f).sp
@@ -910,7 +914,7 @@ private fun LoadedApp(
             ) { id ->
                 val overlayItem = id?.let { data.gearById[it] }
                 if (overlayItem != null) {
-                    ItemOverlay(item = overlayItem, onDismiss = vm::closeItemOverlay)
+                    ItemOverlay(item = overlayItem, state = state, vm = vm, onDismiss = vm::closeItemOverlay)
                 }
             }
 
@@ -1033,14 +1037,49 @@ private fun TabContent(
         TabBody(data, state, vm, dualPane, state.tab, modifier)
         return
     }
+    val density = LocalDensity.current
     AnimatedContent(
         targetState = state.tab,
         modifier = modifier,
         transitionSpec = {
             val forward = targetState.ordinal >= initialState.ordinal
-            val dir = if (forward) 1 else -1
-            (fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 12 * dir }) togetherWith
-                (fadeOut(tween(140)) + slideOutHorizontally(tween(200)) { -it / 16 * dir })
+            val plan = TransitionRules.plan(
+                preset = state.transitionPreset,
+                navStyle = state.navStyle,
+                forward = forward,
+                custom = state.customTransition
+            )
+            val duration = plan.durationMs
+            var enter: EnterTransition = if (plan.fade) {
+                fadeIn(tween(duration, easing = FastOutSlowInEasing))
+            } else {
+                EnterTransition.None
+            }
+            var exit: ExitTransition = if (plan.fade) {
+                fadeOut(tween((duration * 2) / 3, easing = FastOutSlowInEasing))
+            } else {
+                ExitTransition.None
+            }
+            if (plan.travelDp > 0) {
+                val travelPx = with(density) { plan.travelDp.dp.roundToPx() }
+                val exitPx = (travelPx * 0.55f).toInt()
+                if (plan.axis == "vertical") {
+                    enter += slideInVertically(tween(duration, easing = FastOutSlowInEasing)) {
+                        plan.direction * travelPx
+                    }
+                    exit += slideOutVertically(tween((duration * 0.8).toInt())) {
+                        -plan.direction * exitPx
+                    }
+                } else {
+                    enter += slideInHorizontally(tween(duration, easing = FastOutSlowInEasing)) {
+                        plan.direction * travelPx
+                    }
+                    exit += slideOutHorizontally(tween((duration * 0.8).toInt())) {
+                        -plan.direction * exitPx
+                    }
+                }
+            }
+            enter togetherWith exit
         },
         label = "tabContent"
     ) { tab ->

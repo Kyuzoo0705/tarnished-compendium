@@ -575,7 +575,7 @@ fun BossDossier(
                 Text(
                     text = paragraph.trim(),
                     style = MaterialTheme.typography.bodyLarge.copy(
-                        fontFamily = GaramondItalic,
+                        fontFamily = FellItalic,
                         fontSize = 19.sp,
                         lineHeight = 27.sp
                     ),
@@ -863,6 +863,7 @@ fun BossOverlay(
         title = boss.name,
         onDismiss = onDismiss,
         closeDescription = "Close dossier",
+        backdrop = Modifier.dossierBackdrop(),
         trailing = {
             if (boss.isDlc) {
                 TagBadge("DLC", modifier = Modifier.padding(end = 6.dp))

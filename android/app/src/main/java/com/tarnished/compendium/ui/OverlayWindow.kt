@@ -46,6 +46,7 @@ fun OverlayWindow(
     closeDescription: String = "Close",
     trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
+    backdrop: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
@@ -74,6 +75,7 @@ fun OverlayWindow(
                     background = Brush.verticalGradient(listOf(PanelTop, Panel)),
                     borderColor = GoldLine
                 )
+                .then(backdrop)
                 .pointerInput(Unit) { detectTapGestures { } }
         ) {
             Row(

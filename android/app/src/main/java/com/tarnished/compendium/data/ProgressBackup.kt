@@ -1,6 +1,10 @@
 package com.tarnished.compendium.data
 
+import com.tarnished.compendium.domain.DisplayModeRules
+import com.tarnished.compendium.domain.HuntEvent
+import com.tarnished.compendium.domain.HuntHistory
 import com.tarnished.compendium.domain.HuntRules
+import com.tarnished.compendium.domain.TransitionRules
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
@@ -23,19 +27,27 @@ data class BackupSettings(
     val layoutFoes: String? = null,
     val layoutAtlas: String? = null,
     val layoutArmory: String? = null,
-    val layoutHunt: String? = null
+    val layoutHunt: String? = null,
+    val transitionPreset: String? = null,
+    val transitionDurationMs: Int? = null,
+    val transitionDistanceDp: Int? = null,
+    val transitionFade: Boolean? = null,
+    val frameRate: String? = null
 )
 
 data class BackupProgress(
     val killed: Set<String>,
     val deaths: Map<String, Int>,
-    val settings: BackupSettings = BackupSettings()
+    val settings: BackupSettings = BackupSettings(),
+    val huntEvents: List<HuntEvent> = emptyList(),
+    val favourites: Set<String> = emptySet(),
+    val loadouts: List<ArmoryLoadout> = emptyList()
 )
 
 /** Portable JSON backup of hunt progress and settings. Validation is strict enough to reject junk files. */
 object ProgressBackup {
     const val APP_ID = "tarnished-compendium"
-    const val VERSION = 2
+    const val VERSION = 3
 
     val FOES_VIEWS: List<String> = listOf("cards", "list", "gallery")
     val ARM_VIEWS: List<String> = listOf("cards", "list", "grid")
@@ -65,7 +77,15 @@ object ProgressBackup {
         layoutFoes: String? = null,
         layoutAtlas: String? = null,
         layoutArmory: String? = null,
-        layoutHunt: String? = null
+        layoutHunt: String? = null,
+        transitionPreset: String? = null,
+        transitionDurationMs: Int? = null,
+        transitionDistanceDp: Int? = null,
+        transitionFade: Boolean? = null,
+        frameRate: String? = null,
+        huntEvents: List<HuntEvent> = emptyList(),
+        favourites: Set<String> = emptySet(),
+        loadouts: List<ArmoryLoadout> = emptyList()
     ): String {
         val root = JSONObject()
         root.put("app", APP_ID)
@@ -94,7 +114,32 @@ object ProgressBackup {
         layoutAtlas?.let { settings.put("layoutAtlas", it) }
         layoutArmory?.let { settings.put("layoutArmory", it) }
         layoutHunt?.let { settings.put("layoutHunt", it) }
+        transitionPreset?.let { settings.put("transitionPreset", it) }
+        transitionDurationMs?.let { settings.put("transitionDurationMs", it) }
+        transitionDistanceDp?.let { settings.put("transitionDistanceDp", it) }
+        transitionFade?.let { settings.put("transitionFade", it) }
+        frameRate?.let { settings.put("frameRate", it) }
         root.put("settings", settings)
+        val eventsArr = JSONArray()
+        huntEvents.takeLast(HuntHistory.MAX_EVENTS).forEach { event ->
+            eventsArr.put(JSONObject().apply {
+                put("at", event.at)
+                put("kind", event.kind)
+                event.bossId?.let { put("bossId", it) }
+                put("delta", event.delta)
+            })
+        }
+        root.put("huntEvents", eventsArr)
+        root.put("favourites", JSONArray(favourites.sorted()))
+        val loadoutsArr = JSONArray()
+        loadouts.forEach { loadout ->
+            loadoutsArr.put(JSONObject().apply {
+                put("id", loadout.id)
+                put("name", loadout.name)
+                put("items", JSONArray(loadout.itemIds))
+            })
+        }
+        root.put("loadouts", loadoutsArr)
         return root.toString(2)
     }
 
@@ -166,9 +211,69 @@ object ProgressBackup {
                 layoutFoes = settingsObj.optString("layoutFoes").takeIf { it in SCREEN_LAYOUTS },
                 layoutAtlas = settingsObj.optString("layoutAtlas").takeIf { it in SCREEN_LAYOUTS },
                 layoutArmory = settingsObj.optString("layoutArmory").takeIf { it in SCREEN_LAYOUTS },
-                layoutHunt = settingsObj.optString("layoutHunt").takeIf { it in SCREEN_LAYOUTS }
+                layoutHunt = settingsObj.optString("layoutHunt").takeIf { it in SCREEN_LAYOUTS },
+                transitionPreset = settingsObj.optString("transitionPreset")
+                    .takeIf { it in TransitionRules.PRESET_KEYS },
+                transitionDurationMs = (settingsObj.opt("transitionDurationMs") as? Number)
+                    ?.toInt()
+                    ?.takeIf { it in TransitionRules.MIN_DURATION..TransitionRules.MAX_DURATION },
+                transitionDistanceDp = (settingsObj.opt("transitionDistanceDp") as? Number)
+                    ?.toInt()
+                    ?.takeIf { it in TransitionRules.MIN_DISTANCE..TransitionRules.MAX_DISTANCE },
+                transitionFade = (settingsObj.opt("transitionFade") as? Boolean),
+                frameRate = settingsObj.optString("frameRate").takeIf { it in DisplayModeRules.MODES }
             )
         }
-        BackupProgress(killed = killed, deaths = deaths, settings = settings)
+        val events = mutableListOf<HuntEvent>()
+        root.optJSONArray("huntEvents")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val kind = obj.optString("kind", "")
+                if (kind !in setOf(HuntHistory.KIND_KILL, HuntHistory.KIND_UNKILL, HuntHistory.KIND_DEATH)) continue
+                val at = obj.optLong("at", 0L)
+                if (at <= 0L) continue
+                val bossRaw = obj.optString("bossId", "").takeIf { it.isNotBlank() }
+                val bossId = when {
+                    bossRaw == null -> null
+                    bossRaw == HuntRules.OTHER_DEATH_ID -> HuntRules.OTHER_DEATH_ID
+                    bossRaw in validIds -> bossRaw
+                    else -> continue
+                }
+                if (kind != HuntHistory.KIND_DEATH && (bossId == null || bossId == HuntRules.OTHER_DEATH_ID)) continue
+                val delta = obj.optInt("delta", 1).takeIf { it != 0 } ?: continue
+                events += HuntEvent(at = at, kind = kind, bossId = bossId, delta = delta)
+            }
+        }
+        val favourites = mutableSetOf<String>()
+        root.optJSONArray("favourites")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val value = arr.opt(i)
+                if (value is String && value.isNotBlank()) favourites += value.take(80)
+            }
+        }
+        val loadouts = mutableListOf<ArmoryLoadout>()
+        root.optJSONArray("loadouts")?.let { arr ->
+            for (i in 0 until minOf(arr.length(), 100)) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+                val name = obj.optString("name", "").takeIf { it.isNotBlank() } ?: continue
+                val itemIds = mutableListOf<String>()
+                obj.optJSONArray("items")?.let { items ->
+                    for (j in 0 until items.length()) {
+                        val item = items.opt(j)
+                        if (item is String && item.isNotBlank()) itemIds += item.take(80)
+                    }
+                }
+                loadouts += ArmoryLoadout(id.take(80), name.take(60), itemIds.distinct().take(120))
+            }
+        }
+        BackupProgress(
+            killed = killed,
+            deaths = deaths,
+            settings = settings,
+            huntEvents = events.takeLast(HuntHistory.MAX_EVENTS),
+            favourites = favourites,
+            loadouts = loadouts
+        )
     }
 }

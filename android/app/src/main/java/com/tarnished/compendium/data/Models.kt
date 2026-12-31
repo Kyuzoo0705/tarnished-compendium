@@ -98,7 +98,43 @@ data class GearItem(
     val description: String = "",
     val armorSet: String = "",
     val lore: String = "",
-    val facts: List<Pair<String, String>> = emptyList()
+    val facts: List<Pair<String, String>> = emptyList(),
+    val source: String = "",
+    val icon: String = ""
+) {
+    /** Status effects mentioned by the item, used by the Armory status-buildup filter. */
+    val statusBuildups: List<String>
+        get() {
+            val text = buildString {
+                append(passive).append(' ')
+                append(description).append(' ')
+                append(skill).append(' ')
+                append(lore).append(' ')
+                facts.forEach { append(it.first).append(' ').append(it.second).append(' ') }
+            }.lowercase()
+            return STATUS_TERMS.filter { term -> term.aliases.any { text.contains(it) } }
+                .map { it.label }
+        }
+
+    private data class StatusTerm(val label: String, val aliases: List<String>)
+
+    private companion object {
+        val STATUS_TERMS = listOf(
+            StatusTerm("Blood loss", listOf("blood loss", "bleed")),
+            StatusTerm("Poison", listOf("poison")),
+            StatusTerm("Scarlet rot", listOf("scarlet rot", "rot buildup")),
+            StatusTerm("Frostbite", listOf("frostbite", "frost buildup")),
+            StatusTerm("Sleep", listOf("sleep")),
+            StatusTerm("Madness", listOf("madness")),
+            StatusTerm("Death blight", listOf("death blight"))
+        )
+    }
+}
+
+data class ArmoryLoadout(
+    val id: String,
+    val name: String,
+    val itemIds: List<String> = emptyList()
 )
 
 data class Armory(
@@ -222,7 +258,9 @@ internal fun JSONObject.toGear(kind: String): GearItem = GearItem(
     description = optString("desc", ""),
     armorSet = optString("set", ""),
     lore = optString("lore", ""),
-    facts = parseStringPairs(optJSONArray("facts"))
+    facts = parseStringPairs(optJSONArray("facts")),
+    source = optString("src", ""),
+    icon = optString("icon", "")
 )
 
 private fun parseStringPairs(arr: JSONArray?): List<Pair<String, String>> {

@@ -77,6 +77,35 @@ class DataIntegrityTest {
     }
 
     @Test
+    fun everyArmoryItemHasBundledIconAsset() {
+        val armory = root().getJSONObject("armory")
+        val assets = assetFile().parentFile
+        val kinds = listOf(
+            "weapons", "shields", "armors", "talismans", "ashes",
+            "spells", "goods", "spirits", "runes", "classes"
+        )
+        for (kind in kinds) {
+            val items = armory.getJSONArray(kind)
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val name = item.optString("name")
+                val icon = item.optString("icon")
+                assertTrue("$kind/$name missing icon field", icon.isNotBlank())
+                assertTrue("$kind/$name missing icon asset $icon", File(assets, icon).isFile)
+            }
+        }
+    }
+
+    @Test
+    fun bundledWallpaperAndFontsExist() {
+        val assets = assetFile().parentFile
+        assertTrue(File(assets, "wallpapers/grace.webp").isFile)
+        val resFonts = File(assets.parentFile, "res/font")
+        assertTrue(File(resFonts, "imfell_regular.ttf").isFile)
+        assertTrue(File(resFonts, "imfell_italic.ttf").isFile)
+    }
+
+    @Test
     fun talismansAreBundledOfflineWithRequiredFields() {
         val armory = root().getJSONObject("armory")
         val talismans = armory.getJSONArray("talismans")
